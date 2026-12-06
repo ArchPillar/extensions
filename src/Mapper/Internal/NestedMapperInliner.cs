@@ -168,7 +168,7 @@ internal sealed class NestedMapperInliner(
                         $"{owner}: the source {NullSource.Describe(srcExpr)} passed to the nested mapper for " +
                         $"'{TypeDisplay.Describe(inlinedBody.Type)}' is null, but it is declared non-nullable. Load or " +
                         "initialise it, or declare it nullable. This mapper uses NullHandling.Strict; with " +
-                        "NullHandling.Lenient it would map to null.";
+                        "NullHandling.Lenient it would map to null where the destination allows it.";
                     return Expression.Condition(
                         Expression.Equal(srcExpr, Expression.Constant(null, srcExpr.Type)),
                         NullSource.BuildFail(inlinedBody.Type, message),

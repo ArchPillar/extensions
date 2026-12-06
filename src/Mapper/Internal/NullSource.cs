@@ -28,6 +28,33 @@ internal static class NullSource
     internal static Expression BuildFail(Type type, string message)
         => Expression.Call(_failMethod.MakeGenericMethod(type), Expression.Constant(message));
 
+    /// <summary>
+    /// Wraps <paramref name="value"/> in <c>value ?? Fail(…)</c> when it is assigned to a
+    /// reference-typed <paramref name="target"/> declared non-nullable, so in-memory mapping
+    /// never writes <see langword="null"/> into it, whatever produced the <see langword="null"/>.
+    /// Values that cannot be <see langword="null"/> (constructed objects, non-null constants)
+    /// are returned as they are.
+    /// </summary>
+    internal static Expression RequireNonNull(
+        Expression value, MemberInfo target, NullabilityInfoContext context, string owner)
+    {
+        if (value.Type.IsValueType
+            || value is NewExpression or MemberInitExpression or NewArrayExpression
+            || value is ConstantExpression { Value: not null }
+            || WriteState(target, context) != NullabilityState.NotNull)
+        {
+            return value;
+        }
+
+        return Expression.Coalesce(
+            value,
+            BuildFail(
+                value.Type,
+                $"{owner}: destination property '{target.DeclaringType?.Name}.{target.Name}' is declared " +
+                "non-nullable, but its mapping produced null. Map it from a value that is not null, or declare " +
+                "the property nullable."));
+    }
+
     internal static NullabilityState ReadState(Expression expression, NullabilityInfoContext context)
         => expression is MemberExpression { Member: var member }
             ? member switch

@@ -160,9 +160,10 @@ instance, clear + re-add), `DeepWithIdentity` (match by key → per-element `Mod
 Coverage modes: `NonNullableProperties` (default), `AllProperties`, `None`. Set per-mapper with
 `.SetCoverageValidation(…)` or per-context by overriding `DefaultCoverageValidation`.
 
-Null handling (in-memory only): `Lenient` (default — `null` object → `null`, `null` collection →
-empty, or `null` if the destination is nullable) or `Strict` (a `null` that contradicts a
-non-nullable annotation throws). Set via `GlobalMapperOptions.SetNullHandling(…)`,
+Null handling (in-memory only): `null` never lands in a destination declared non-nullable — a
+collection becomes empty under `Lenient`, anything else throws. Member chains written with `!`
+(`src.Customer!.Name`) short-circuit like `?.`. `Lenient` (default) or `Strict` (a `null` member
+declared non-nullable also throws). Set via `GlobalMapperOptions.SetNullHandling(…)`,
 `DefaultNullHandling`, or `.SetNullHandling(…)`.
 
 ## Production defaults
