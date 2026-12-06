@@ -58,7 +58,7 @@ Order = CreateMapper<Order, OrderDto>(src => new OrderDto
 });
 ```
 
-If `src.Customer` is `null`, the result is `null` — a null guard is emitted automatically for reference types. With [`NullHandling.Strict`](#null-handling), in-memory mapping instead fails when `src.Customer` is declared non-nullable.
+If `src.Customer` is `null`, the result is `null` — a null guard is emitted automatically for reference types. In memory, a `null` result never lands in a destination property declared non-nullable, and [`NullHandling.Strict`](#null-handling) also fails when `src.Customer` is declared non-nullable.
 
 ### Collections
 
@@ -510,15 +510,33 @@ Individual mappers can still override via `.SetCoverageValidation()`.
 
 ## Null Handling
 
-`NullHandling` decides what in-memory mapping does when a nested source is `null`. LINQ projection is unaffected: the database never yields a `null` collection navigation, and a missing reference projects to `null` either way.
+`NullHandling` decides what in-memory mapping does when a nested source, a collection, or a link in a member chain is `null`. LINQ projection is unaffected: the database propagates `null` through navigations itself and never yields a `null` collection navigation.
 
-| `null` source, in memory | `Lenient` (default) | `Strict` |
+One rule holds in both modes: **`null` never lands in a destination property declared non-nullable** (including `string`). A collection becomes empty under `Lenient`; anything else throws an `InvalidOperationException` naming the mapper and the property, instead of writing `null`.
+
+| `null` in memory | `Lenient` (default) | `Strict` |
 |---|---|---|
-| nested object, `Map(src.X)` | `null` | throws if `X` is declared non-nullable, otherwise `null` |
-| collection, destination declared nullable | `null` | throws if the source is declared non-nullable, otherwise `null` |
-| collection, destination declared non-nullable | empty collection | throws |
+| into a nullable destination | `null` | `null`, unless the `null` member is declared non-nullable: then throws |
+| collection into a non-nullable destination | empty collection | throws |
+| anything else into a non-nullable destination | throws | throws |
+| a value read through a `null` link inside a larger expression (`src.A!.Count > 5`) | throws | throws |
 
-`Lenient` behaves like EF Core: a missing reference is `null`, a missing collection is empty, and a nullable destination keeps `null` as the signal that the source was `null` too. `Strict` treats nullable reference type annotations as a contract, so a forgotten `Include` or a gap left by a deserialiser fails with a message naming the mapper and the member, instead of silently mapping to "nothing". Members without annotations never throw. Under `Strict`, `MapTo` collection modes throw the same way; under `Lenient` they clear the destination collection.
+`Lenient` behaves like EF Core: a missing reference is `null`, a missing collection is empty, and a nullable destination keeps `null` as the signal that the source was `null` too. `Strict` treats nullable reference type annotations as a contract, so a forgotten `Include` or a gap left by a deserialiser fails with a message naming the member, instead of silently mapping to "nothing". Members without annotations never throw under `Strict`. Under `Strict`, `MapTo` collection modes throw the same way; under `Lenient` they clear the destination collection.
+
+### Null-safe member chains
+
+C# does not allow `?.` inside an expression tree (CS8072), so a mapper reads an optional path with `!`:
+
+```csharp
+Order = CreateMapper<Order, OrderDto>(src => new OrderDto
+{
+    CustomerName = src.Customer!.Name,              // string?
+    City         = src.Customer.Address!.City,      // string?
+    Visits       = src.Customer.Visits,             // int?
+});
+```
+
+The `!` only silences the compiler. In memory, the chain behaves like `?.`: a `null` link short-circuits the rest of the chain, and the nullable destinations above receive `null`. A value read through a `null` link (`int Visits`, or `src.Customer!.Visits > 5`) has nothing to give, so it throws instead of a bare `NullReferenceException`. In a LINQ projection the database does the same propagation through the joined navigations.
 
 Set the mode globally, per context, or per mapper:
 

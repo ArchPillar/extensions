@@ -66,10 +66,13 @@ Nested mapper references resolve lazily, so order does not matter at runtime —
   paths — no configuration. In-memory mapping does an upfront null check. In projection the
   top-level source gets no check, and a nested `Map(src.X)` is inlined behind a
   `src.X == null ? null : …` guard.
-- **`null` nested sources follow `NullHandling` (in-memory only).** `Lenient` (default) behaves
-  like EF Core: a `null` nested object maps to `null`; a `null` collection maps to an empty
-  collection when the destination is declared non-nullable and to `null` when it is declared
-  nullable. `Strict` throws, naming the mapper and member, when a `null` contradicts a non-nullable
+- **`null` nested sources follow `NullHandling` (in-memory only).** In both modes `null` never
+  lands in a destination declared non-nullable (`string` included): collections become empty
+  under `Lenient`, anything else throws. `Lenient` (default) behaves like EF Core: a `null`
+  nested object or member-chain link (`src.Customer!.Name`) maps to `null` where the destination
+  allows it; a `null` collection maps to an empty collection when the destination is declared
+  non-nullable and to `null` when it is declared nullable. Write optional paths with `!` — C#
+  forbids `?.` in expression trees — and the mapper gives the chain `?.` semantics in memory. `Strict` throws, naming the mapper and member, when a `null` contradicts a non-nullable
   annotation — use it to surface forgotten `Include`s and deserialiser gaps. Set it via
   `GlobalMapperOptions.SetNullHandling`, a context's `DefaultNullHandling`, or
   `.SetNullHandling(…)`. EF Core projection is unaffected — collection navigations are never

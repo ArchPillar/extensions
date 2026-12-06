@@ -133,12 +133,22 @@ public sealed class Mapper<TSource, TDest> : IMapper, IInvokeExpressionBuilder
                 ? IncludeSet.All
                 : includes.Nested.GetValueOrDefault(mapping.Destination.Name, IncludeSet.Empty);
 
+            // In memory: member chains short-circuit on null, before nested mappers are
+            // inlined so each nested mapper keeps its own NullHandling.
+            if (nullability is not null)
+            {
+                body = new NullPropagator(_nullHandling, nullability, Describe()).Visit(body);
+            }
+
             body = new NestedMapperInliner(nestedIncludes, depth, inMemory, _nullHandling, Describe())
                 .Visit(body);
 
+            // In memory: a null collection follows NullHandling, and null never lands in a
+            // destination property declared non-nullable.
             if (nullability is not null)
             {
                 body = GuardNullCollectionSource(body, mapping.Destination, nullability);
+                body = NullSource.RequireNonNull(body, mapping.Destination, nullability, Describe());
             }
 
             MemberBinding binding;
@@ -244,7 +254,8 @@ public sealed class Mapper<TSource, TDest> : IMapper, IInvokeExpressionBuilder
         Expression body, MemberInfo destination, NullabilityInfoContext nullability)
     {
         if (FindInnermostCollectionCall(body) is not { } innermost
-            || innermost.Arguments[0] is not { Type.IsValueType: false } source)
+            || innermost.Arguments[0] is not { Type.IsValueType: false } source
+            || source.Type == typeof(string))
         {
             return body;
         }
