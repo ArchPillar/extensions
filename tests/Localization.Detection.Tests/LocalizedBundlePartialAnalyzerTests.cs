@@ -87,6 +87,57 @@ public sealed class LocalizedBundlePartialAnalyzerTests
         Assert.DoesNotContain(diagnostics, candidate => candidate.Id == "APL0010");
     }
 
+    [Fact]
+    public async Task NonPartialBundleThroughGenericIntermediateBase_WithDependencyInjection_ReportsApl0010Async()
+    {
+        const string Source = """
+            using ArchPillar.Extensions.Localization;
+
+            namespace Acme
+            {
+                public abstract class AppStrings<TSelf> : Localized<TSelf> where TSelf : AppStrings<TSelf>
+                {
+                    protected AppStrings() { }
+
+                    protected AppStrings(ILocalizer<TSelf> localizer) : base(localizer) { }
+                }
+
+                public sealed class Buttons : AppStrings<Buttons>
+                {
+                    public string Save => Translate("Save");
+                }
+            }
+            """;
+
+        ImmutableArray<Diagnostic> diagnostics = await RunAsync(Source, withDependencyInjection: true);
+
+        Diagnostic diagnostic = Assert.Single(diagnostics, candidate => candidate.Id == "APL0010");
+        Assert.Contains("Buttons", diagnostic.GetMessage(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task NonPartialSubclassOfBundle_WithDependencyInjection_DoesNotReportAsync()
+    {
+        // Marking Child partial would generate an ILocalizer<Child> constructor that cannot call Parent's.
+        const string Source = """
+            using ArchPillar.Extensions.Localization;
+
+            namespace Acme
+            {
+                public partial class Parent : Localized<Parent>
+                {
+                    public string Title => Translate("My Tasks");
+                }
+
+                public sealed class Child : Parent { }
+            }
+            """;
+
+        ImmutableArray<Diagnostic> diagnostics = await RunAsync(Source, withDependencyInjection: true);
+
+        Assert.DoesNotContain(diagnostics, candidate => candidate.Id == "APL0010");
+    }
+
     private static Task<ImmutableArray<Diagnostic>> RunAsync(string source, bool withDependencyInjection)
     {
         SyntaxTree tree = CSharpSyntaxTree.ParseText(source);

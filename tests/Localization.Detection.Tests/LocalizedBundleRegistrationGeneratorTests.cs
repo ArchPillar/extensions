@@ -102,6 +102,68 @@ public sealed class LocalizedBundleRegistrationGeneratorTests
     }
 
     [Fact]
+    public void Generator_GeneratesConstructors_ForBundleThroughGenericIntermediateBase()
+    {
+        const string IntermediateBase = """
+            namespace Acme
+            {
+                public abstract class AppStrings<TSelf> : ArchPillar.Extensions.Localization.Localized<TSelf>
+                    where TSelf : AppStrings<TSelf>
+                {
+                    protected AppStrings() { }
+
+                    protected AppStrings(ArchPillar.Extensions.Localization.ILocalizer<TSelf> localizer) : base(localizer) { }
+                }
+
+                public sealed partial class Buttons : AppStrings<Buttons> { }
+            }
+            """;
+
+        var constructors = Generated(Stubs + IntermediateBase, "LocalizedBundleConstructors.g.cs");
+
+        Assert.Contains("partial class Buttons", constructors);
+        Assert.DoesNotContain("AppStrings", constructors);
+    }
+
+    [Fact]
+    public void Generator_SkipsSubclassOfBundle()
+    {
+        // Child derives from Localized<Parent>, not Localized<Child>: an ILocalizer<Child> constructor could not
+        // reach Parent's ILocalizer<Parent> one, so Child is not a bundle of its own.
+        const string Subclass = """
+            namespace Acme
+            {
+                public partial class Parent : ArchPillar.Extensions.Localization.Localized<Parent> { }
+
+                public partial class Child : Parent { }
+            }
+            """;
+
+        var constructors = Generated(Stubs + DependencyInjection + Subclass, "LocalizedBundleConstructors.g.cs");
+        var registration = Generated(Stubs + DependencyInjection + Subclass, "LocalizedBundleRegistration.g.cs");
+
+        Assert.Contains("partial class Parent", constructors);
+        Assert.DoesNotContain("Child", constructors);
+        Assert.DoesNotContain("Child", registration);
+    }
+
+    [Fact]
+    public void Generator_SkipsBundle_WhoseBaseClassDoesNotNameIt()
+    {
+        // A bundle is recognised by its base class naming it; a non-generic intermediate base hides that.
+        const string NonGenericBase = """
+            namespace Acme
+            {
+                public abstract class TodoStringsBase : ArchPillar.Extensions.Localization.Localized<TodoStrings> { }
+
+                public sealed partial class TodoStrings : TodoStringsBase { }
+            }
+            """;
+
+        Assert.False(Produced(Stubs + DependencyInjection + NonGenericBase, "LocalizedBundleConstructors.g.cs"));
+    }
+
+    [Fact]
     public void Generator_EmitsRegistration_ForInjectableBundle()
     {
         var registration = Generated(Stubs + DependencyInjection + InjectableBundle, "LocalizedBundleRegistration.g.cs");
@@ -206,6 +268,28 @@ public sealed class LocalizedBundleRegistrationGeneratorTests
         string[] hints = [.. result.Results.SelectMany(generatorResult => generatorResult.GeneratedSources).Select(generated => generated.HintName)];
         Assert.Contains("LocalizedBundleConstructors.g.cs", hints);
         Assert.Contains("LocalizedBundleRegistration.g.cs", hints);
+        Assert.Empty(updated.GetDiagnostics().Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error));
+    }
+
+    [Fact]
+    public void GeneratedConstructors_CompileAgainstRealLocalized_WhenAPartialBundleIsSubclassed()
+    {
+        const string Bundles = """
+            using ArchPillar.Extensions.Localization;
+
+            namespace Acme
+            {
+                public partial class Parent : Localized<Parent>
+                {
+                    public string Title => Translate("My Tasks");
+                }
+
+                public sealed partial class Child : Parent { }
+            }
+            """;
+
+        RunWithRealReferences(Bundles, out Compilation updated);
+
         Assert.Empty(updated.GetDiagnostics().Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error));
     }
 

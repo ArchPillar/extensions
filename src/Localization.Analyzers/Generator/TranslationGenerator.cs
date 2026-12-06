@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using ArchPillar.Extensions.Localization.Detection;
 using ArchPillar.Extensions.Localization.Generator.Internal;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -21,7 +22,8 @@ public sealed class TranslationGenerator : IIncrementalGenerator
         // generator should synthesize its constructors.
         IncrementalValueProvider<ImmutableArray<LocalizedBundleEmit?>> bundles = context.SyntaxProvider
             .CreateSyntaxProvider(
-                static (node, _) => node is ClassDeclarationSyntax { BaseList: not null } or RecordDeclarationSyntax { BaseList: not null },
+                static (node, _) => node is TypeDeclarationSyntax declaration and (ClassDeclarationSyntax or RecordDeclarationSyntax) &&
+                    LocalizedBundleClassifier.NamesItselfInBaseClass(declaration),
                 static (syntaxContext, cancellationToken) => LocalizedBundleDetector.DetectAt(syntaxContext.SemanticModel, syntaxContext.Node, cancellationToken))
             .Where(static bundle => bundle is not null)
             .Collect();
