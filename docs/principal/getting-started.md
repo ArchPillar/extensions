@@ -71,7 +71,7 @@ Reading a principal that nobody established throws an `InvalidOperationException
 
 ## 5. Carry it across a boundary
 
-To hand the principal to another process, or store it with queued work, serialize it, and establish it from the string on the other side:
+To hand the principal to another process, or store it with queued work, serialize it, and on the other side deserialize it and establish the result:
 
 ```csharp
 IPrincipalSerializer serializer = services.GetRequiredService<IPrincipalSerializer>();
@@ -79,7 +79,8 @@ var serialized = await serializer.SerializeAsync(currentPrincipal.Principal, can
 
 // ... later, or elsewhere:
 await using AsyncServiceScope scope = scopeFactory.CreateAsyncScope();
-await scope.ServiceProvider.EstablishPrincipalAsync(serialized, cancellationToken);
+IPrincipalSerializer receiving = scope.ServiceProvider.GetRequiredService<IPrincipalSerializer>();
+scope.ServiceProvider.EstablishPrincipal(await receiving.DeserializeAsync(serialized, cancellationToken));
 ```
 
 The default serializer writes the claims as JSON. To store only a user id instead, see [Custom serializers](features.md#custom-serializers).

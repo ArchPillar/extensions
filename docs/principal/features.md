@@ -31,19 +31,23 @@ public sealed class CancelOrderHandler(ICurrentPrincipal currentPrincipal, Order
 
 ## Establishing a scope
 
-The code that starts a scope establishes its principal, once, with one of two extension methods on the scope's `IServiceProvider`. Either way the scope stores the principal itself:
-
-| Method | Use it when |
-| --- | --- |
-| `EstablishPrincipal(ClaimsPrincipal principal)` | You hold the principal: background work, or a fan-out copying the current principal into a new scope. |
-| `EstablishPrincipalAsync(string serializedPrincipal, CancellationToken)` | The principal arrived serialized; the scope's own `IPrincipalSerializer` restores it. |
+The code that starts a scope establishes its principal, once, with `EstablishPrincipal`, an extension method on the scope's `IServiceProvider`. The scope stores the principal itself:
 
 ```csharp
 await using AsyncServiceScope scope = scopeFactory.CreateAsyncScope();
 scope.ServiceProvider.EstablishPrincipal(principal);
 ```
 
+A principal that arrived serialized is deserialized first, with the serializer resolved from the new scope:
+
+```csharp
+IPrincipalSerializer serializer = scope.ServiceProvider.GetRequiredService<IPrincipalSerializer>();
+scope.ServiceProvider.EstablishPrincipal(await serializer.DeserializeAsync(serialized, cancellationToken));
+```
+
 Creating the scope stays your job, so there is one way to establish a principal and no second "create a scope with a principal" path.
+
+A scope acts for one principal from start to end. To act as someone else — impersonation, or the system doing one step on a user's behalf — start a new scope and establish it there.
 
 ## Scopes and nesting
 
@@ -63,13 +67,11 @@ await Parallel.ForEachAsync(orderIds, cancellationToken, async (orderId, token) 
 
 ## Fail-fast rules
 
-Each rule is enforced, not documented:
-
 | Situation | Outcome |
 | --- | --- |
 | Reading a principal nobody established | `InvalidOperationException` naming the fixes. |
-| Establishing twice in one scope | `InvalidOperationException`. |
-| Establishing on the root provider | `InvalidOperationException` — a principal there would be shared by every scope. |
+| Establishing twice in one scope | `InvalidOperationException`, saying to start a new scope instead. |
+| Establishing on the root provider | `InvalidOperationException` from the container's scope validation, on by default in Development. |
 | Establishing without `AddCurrentPrincipal()` | `InvalidOperationException` naming the missing call. |
 | A `null` principal | `ArgumentNullException`. |
 | Reading after the scope was disposed | `ObjectDisposedException`, so a captured `ICurrentPrincipal` cannot outlive its scope. |
@@ -111,7 +113,7 @@ Members equal to their default are left out, and reading ignores unknown members
 
 ## Custom serializers
 
-Register your own with `AddCurrentPrincipal<TSerializer>()`. It replaces the default whichever order the calls run in, is registered as scoped, and is always resolved from the scope being established — so it can depend on a scoped `DbContext`:
+Register your own with `AddCurrentPrincipal<TSerializer>()`. It replaces the default whichever order the calls run in and is registered as scoped. Resolve it from the scope you are establishing, and it can depend on a scoped `DbContext`:
 
 ```csharp
 public sealed class UserIdPrincipalSerializer(UsersDbContext db) : IPrincipalSerializer

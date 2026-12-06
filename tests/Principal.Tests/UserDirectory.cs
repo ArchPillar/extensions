@@ -2,9 +2,7 @@ using System.Security.Claims;
 
 namespace ArchPillar.Extensions.Principal;
 
-/// <summary>
-/// Stands in for a scoped user store such as a <c>DbContext</c>.
-/// </summary>
+// Stands in for a scoped user store such as a DbContext.
 internal sealed class UserDirectory
 {
     private readonly Dictionary<string, ClaimsPrincipal> _users = new()

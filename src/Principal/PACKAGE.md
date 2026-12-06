@@ -28,12 +28,9 @@ In ASP.NET Core, add the `ArchPillar.Extensions.Principal.AspNetCore` package an
 
 ## Establishing a scope
 
-| Method | Use it when |
-| --- | --- |
-| `EstablishPrincipal(ClaimsPrincipal)` | You hold the principal: background work, or copying the current principal into a new scope. |
-| `EstablishPrincipalAsync(string)` | The principal arrived serialized, with a remote call or a stored job. |
+`EstablishPrincipal(ClaimsPrincipal)` is the one way to establish. A principal that arrived serialized, with a remote call or a stored job, is deserialized first with the scope's `IPrincipalSerializer`.
 
-A scope is established once. Establishing twice, establishing on the root provider, and reading a principal nobody established all throw.
+A scope is established once: establishing twice and reading a principal nobody established both throw. To act as someone else, start a new scope.
 
 ## Serialization
 

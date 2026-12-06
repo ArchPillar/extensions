@@ -50,9 +50,9 @@ public sealed class ArchiveOrderHandler(ICurrentPrincipal currentPrincipal)
 | Feature | Description |
 | --- | --- |
 | [`ICurrentPrincipal`](features.md#icurrentprincipal) | The scope's acting principal, read through constructor injection. |
-| [Establishing a scope](features.md#establishing-a-scope) | Two verbs — a principal or a serialized string — called once per scope; the scope stores the principal. |
+| [Establishing a scope](features.md#establishing-a-scope) | One verb, called once per scope; the scope stores the principal. To act as someone else, start a new scope. |
 | [Scopes and nesting](features.md#scopes-and-nesting) | Everything in one scope shares the principal; other scopes never see it. |
-| [Fail-fast rules](features.md#fail-fast-rules) | Reading an unestablished scope, establishing twice, or establishing on the root provider throws. |
+| [Fail-fast rules](features.md#fail-fast-rules) | Reading an unestablished scope, or establishing twice, throws. |
 | [Serialization](features.md#serialization) | `IPrincipalSerializer`, with `JsonPrincipalSerializer` as the default. |
 | [Custom serializers](features.md#custom-serializers) | Store an id, load the principal from your database; resolved from the scope. |
 | [ASP.NET Core add-on](features.md#aspnet-core-add-on) | `UseCurrentPrincipal()` establishes every request from `HttpContext.User`. |

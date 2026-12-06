@@ -19,35 +19,22 @@ internal sealed class CurrentPrincipal : ICurrentPrincipal, IDisposable
         }
     }
 
-    public void ThrowIfEstablished()
+    public void Establish(ClaimsPrincipal principal)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
         if (_principal is not null)
         {
-            throw AlreadyEstablished();
+            throw new InvalidOperationException(
+                "A principal has already been established for this scope. "
+                + "A scope is established once, by the code that started it; to act as someone else, start a new scope.");
         }
-    }
 
-    public void Establish(ClaimsPrincipal principal)
-    {
-        ObjectDisposedException.ThrowIf(_disposed, this);
-
-        if (Interlocked.CompareExchange(ref _principal, principal, null) is not null)
-        {
-            throw AlreadyEstablished();
-        }
+        _principal = principal;
     }
 
     public void Dispose()
     {
         _disposed = true;
-    }
-
-    private static InvalidOperationException AlreadyEstablished()
-    {
-        return new InvalidOperationException(
-            "A principal has already been established for this scope. "
-            + "A scope is established once, by the code that started it.");
     }
 }

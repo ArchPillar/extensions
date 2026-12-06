@@ -2,7 +2,7 @@
 
 `ArchPillar.Extensions.Principal` answers one question for the code running inside a
 dependency injection scope: **on whose behalf is this execution acting?** It provides a
-scoped `ICurrentPrincipal`, the explicit verbs that establish it at an entry point, and a
+scoped `ICurrentPrincipal`, the explicit verb that establishes it at an entry point, and a
 replaceable serializer that carries a principal across a process or storage boundary.
 
 The optional add-on `ArchPillar.Extensions.Principal.AspNetCore` establishes the principal
@@ -82,41 +82,41 @@ Only entry points establish the principal, and each scope is established exactly
 
 ```text
 ASP.NET Core request ── UseCurrentPrincipal() ──► request scope (stores HttpContext.User)
-job runner ─────────── EstablishPrincipalAsync(serialized) ──► job scope
-remote command worker ─ EstablishPrincipalAsync(serialized) ──► dispatch scope
+job runner ─────────── deserialize, then EstablishPrincipal ──► job scope
+remote command worker ─ deserialize, then EstablishPrincipal ──► dispatch scope
 background loop ────── EstablishPrincipal(principal) ──► the scope it creates
 parallel fan-out ───── EstablishPrincipal(current.Principal) ──► each new scope
 ```
 
-There are two ways to establish, both extension methods on the **scope's**
-`IServiceProvider`. Either way the scope stores the principal itself, never a reference to
-the object it came from:
+There is one way to establish: `EstablishPrincipal(ClaimsPrincipal principal)`, an
+extension method on the **scope's** `IServiceProvider`. The scope stores the principal
+itself, never a reference to the object it came from. Creating the scope stays the caller's
+job, so there is no second "create a scope with a principal" path.
 
-| Method | Use it when |
-|---|---|
-| `EstablishPrincipal(ClaimsPrincipal principal)` | You hold the principal: an ASP.NET Core request, background work, a fan-out copying the current principal into a new scope. |
-| `EstablishPrincipalAsync(string serializedPrincipal, CancellationToken)` | The principal arrived serialized: a remote call, a stored job. It is deserialized with the scope's own `IPrincipalSerializer`, so a serializer that needs a scoped `DbContext` works. |
-
-Creating the scope stays the caller's job, so there is one way to establish and no second
-"create a scope with a principal" path:
+A principal that arrived serialized — with a remote call, in a stored job — is deserialized
+by the code that received it, with the `IPrincipalSerializer` resolved from the new scope
+(so a serializer that needs a scoped `DbContext` works), and then established:
 
 ```csharp
 await using AsyncServiceScope scope = scopeFactory.CreateAsyncScope();
-await scope.ServiceProvider.EstablishPrincipalAsync(job.SerializedPrincipal, cancellationToken);
+IPrincipalSerializer serializer = scope.ServiceProvider.GetRequiredService<IPrincipalSerializer>();
+scope.ServiceProvider.EstablishPrincipal(await serializer.DeserializeAsync(job.SerializedPrincipal, cancellationToken));
 ```
 
-Rules, each enforced rather than documented:
+The serializer belongs to the transports and stores that carry a principal, which configure
+and call it the same way on both ends; establishing does not know it exists.
 
-- Establishing a second time in the same scope throws, also when two threads race (the
-  holder is set with a compare-and-swap). `EstablishPrincipalAsync` checks before it
-  deserializes, so an already-established scope never pays for a database load.
-- Establishing on the root provider throws. A principal established on the root would be
-  shared by every scope in the process. The check does not rely on the container's scope
-  validation, which is usually on only in Development: an internal singleton is injected
-  with the root provider, and the establish verbs compare against it. This is guaranteed
-  with Microsoft.Extensions.DependencyInjection. A container that hands out a new
-  `IServiceProvider` wrapper per resolve (Autofac does) makes the check pass on the root;
-  scopes still get their own holder, so nothing leaks between scopes.
+Rules:
+
+- Establishing a second time in the same scope throws. A scope acts for one principal from
+  start to end, so a service built early in the scope never disagrees with one built later,
+  and nothing has to switch back. To act as someone else — impersonation, the system doing
+  one step on a user's behalf — start a new scope and establish it there.
+- A principal belongs on a scope, never on the root provider. The container guards this:
+  with scope validation on, the default in Development, resolving the scoped holder from the
+  root throws. The library adds no check of its own. With validation off, a principal
+  established on the root reaches only services resolved from the root — singletons holding
+  a scoped service, which scope validation flags too; every scope keeps its own holder.
 - A `null` principal throws.
 
 ## Reading the principal
@@ -187,7 +187,7 @@ The default, `JsonPrincipalSerializer`, writes the claims grouped by identity:
 
 A custom serializer can store only a stable id and load the principal when deserializing.
 It is registered with `AddCurrentPrincipal<TSerializer>()`, which registers it as scoped,
-and it is always resolved from the scope being established.
+so the code that establishes a scope resolves it from that scope.
 
 ## ASP.NET Core add-on
 
@@ -273,11 +273,6 @@ public static class PrincipalServiceCollectionExtensions
 public static class PrincipalServiceProviderExtensions
 {
     public static void EstablishPrincipal(this IServiceProvider scopedServices, ClaimsPrincipal principal);
-
-    public static ValueTask EstablishPrincipalAsync(
-        this IServiceProvider scopedServices,
-        string serializedPrincipal,
-        CancellationToken cancellationToken = default);
 }
 ```
 
@@ -303,8 +298,8 @@ Both packages target `net8.0;net9.0;net10.0` and are `IsTrimmable` and `IsAotCom
 | Situation | Outcome |
 |---|---|
 | Reading `ICurrentPrincipal.Principal` before anything established it | `InvalidOperationException` naming the fixes (`UseCurrentPrincipal()` in ASP.NET Core; `EstablishPrincipal` after creating a scope). |
-| Establishing twice in one scope | `InvalidOperationException`. |
-| Establishing on the root provider | `InvalidOperationException`. |
+| Establishing twice in one scope | `InvalidOperationException`, saying to start a new scope instead. |
+| Establishing on the root provider | `InvalidOperationException` from the container's scope validation, on by default in Development. The library adds no check. |
 | Establishing without `AddCurrentPrincipal()` | `InvalidOperationException` naming the missing call. |
 | `UseCurrentPrincipal()` without `AddCurrentPrincipal()` | `InvalidOperationException` at startup, with any container that implements `IServiceProviderIsService` (Microsoft.Extensions.DependencyInjection does); otherwise on the first request. |
 | A `null` principal | `ArgumentNullException`. |

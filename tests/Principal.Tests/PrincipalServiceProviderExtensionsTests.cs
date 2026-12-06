@@ -57,36 +57,12 @@ public class PrincipalServiceProviderExtensionsTests
     }
 
     [Fact]
-    public void EstablishPrincipal_RootProvider_Throws()
+    public void EstablishPrincipal_RootProviderWithScopeValidation_Throws()
     {
-        // Scope validation is off, so this exercises the library's own guard rather than the container's.
-        using ServiceProvider provider = new ServiceCollection().AddCurrentPrincipal().BuildServiceProvider();
+        // The library has no root guard of its own; it relies on the container's scope validation.
+        using ServiceProvider provider = new ServiceCollection().AddCurrentPrincipal().BuildServiceProvider(_validating);
 
-        InvalidOperationException exception = Assert.Throws<InvalidOperationException>(
-            () => provider.EstablishPrincipal(TestPrincipals.Authenticated("alice")));
-
-        Assert.Contains("root", exception.Message, StringComparison.OrdinalIgnoreCase);
-    }
-
-    [Fact]
-    public async Task EstablishPrincipalAsync_RootProvider_ThrowsAsync()
-    {
-        await using ServiceProvider provider = new ServiceCollection().AddCurrentPrincipal().BuildServiceProvider();
-        var serialized = await new JsonPrincipalSerializer().SerializeAsync(TestPrincipals.Authenticated("alice"));
-
-        await Assert.ThrowsAsync<InvalidOperationException>(() => provider.EstablishPrincipalAsync(serialized).AsTask());
-    }
-
-    [Fact]
-    public async Task EstablishPrincipal_AsyncScopeWithoutScopeValidation_IsNotMistakenForTheRootAsync()
-    {
-        await using ServiceProvider provider = new ServiceCollection().AddCurrentPrincipal().BuildServiceProvider();
-        await using AsyncServiceScope scope = provider.CreateAsyncScope();
-        ClaimsPrincipal alice = TestPrincipals.Authenticated("alice");
-
-        scope.ServiceProvider.EstablishPrincipal(alice);
-
-        Assert.Same(alice, scope.ServiceProvider.GetRequiredService<ICurrentPrincipal>().Principal);
+        Assert.Throws<InvalidOperationException>(() => provider.EstablishPrincipal(TestPrincipals.Authenticated("alice")));
     }
 
     [Fact]
@@ -108,15 +84,6 @@ public class PrincipalServiceProviderExtensionsTests
         using IServiceScope scope = provider.CreateScope();
 
         Assert.Throws<ArgumentNullException>(() => scope.ServiceProvider.EstablishPrincipal(null!));
-    }
-
-    [Fact]
-    public async Task EstablishPrincipalAsync_NullString_ThrowsAsync()
-    {
-        await using ServiceProvider provider = new ServiceCollection().AddCurrentPrincipal().BuildServiceProvider(_validating);
-        await using AsyncServiceScope scope = provider.CreateAsyncScope();
-
-        await Assert.ThrowsAsync<ArgumentNullException>(() => scope.ServiceProvider.EstablishPrincipalAsync(null!).AsTask());
     }
 
     [Fact]
@@ -142,71 +109,5 @@ public class PrincipalServiceProviderExtensionsTests
         scope.Dispose();
 
         Assert.Throws<ObjectDisposedException>(() => captured.Principal);
-    }
-
-    [Fact]
-    public async Task EstablishPrincipalAsync_SerializedPrincipal_IsEstablishedAsync()
-    {
-        await using ServiceProvider provider = new ServiceCollection().AddCurrentPrincipal().BuildServiceProvider(_validating);
-        await using AsyncServiceScope scope = provider.CreateAsyncScope();
-        var serialized = await new JsonPrincipalSerializer().SerializeAsync(TestPrincipals.Authenticated("alice", "admin"));
-
-        await scope.ServiceProvider.EstablishPrincipalAsync(serialized);
-
-        ClaimsPrincipal principal = scope.ServiceProvider.GetRequiredService<ICurrentPrincipal>().Principal;
-        Assert.Equal("alice", principal.Identity?.Name);
-        Assert.True(principal.IsInRole("admin"));
-    }
-
-    [Fact]
-    public async Task EstablishPrincipalAsync_AlreadyEstablished_ThrowsBeforeDeserializingAsync()
-    {
-        await using ServiceProvider provider = new ServiceCollection().AddCurrentPrincipal().BuildServiceProvider(_validating);
-        await using AsyncServiceScope scope = provider.CreateAsyncScope();
-        scope.ServiceProvider.EstablishPrincipal(TestPrincipals.Authenticated("alice"));
-
-        // Not a valid serialized principal: an InvalidOperationException proves the scope was checked first.
-        await Assert.ThrowsAsync<InvalidOperationException>(() => scope.ServiceProvider.EstablishPrincipalAsync("not json").AsTask());
-    }
-
-    [Fact]
-    public async Task EstablishPrincipalAsync_InvalidInput_LeavesTheScopeUnestablishedAsync()
-    {
-        await using ServiceProvider provider = new ServiceCollection().AddCurrentPrincipal().BuildServiceProvider(_validating);
-        await using AsyncServiceScope scope = provider.CreateAsyncScope();
-
-        await Assert.ThrowsAsync<FormatException>(() => scope.ServiceProvider.EstablishPrincipalAsync("not json").AsTask());
-
-        ICurrentPrincipal currentPrincipal = scope.ServiceProvider.GetRequiredService<ICurrentPrincipal>();
-        Assert.Throws<InvalidOperationException>(() => currentPrincipal.Principal);
-    }
-
-    [Fact]
-    public async Task EstablishPrincipalAsync_CancellationToken_IsPassedToTheSerializerAsync()
-    {
-        await using ServiceProvider provider = new ServiceCollection()
-            .AddCurrentPrincipal<RecordingPrincipalSerializer>()
-            .BuildServiceProvider(_validating);
-        await using AsyncServiceScope scope = provider.CreateAsyncScope();
-        using var cancellation = new CancellationTokenSource();
-
-        await scope.ServiceProvider.EstablishPrincipalAsync("recorded", cancellation.Token);
-
-        var serializer = (RecordingPrincipalSerializer)scope.ServiceProvider.GetRequiredService<IPrincipalSerializer>();
-        Assert.Equal(cancellation.Token, serializer.LastToken);
-    }
-
-    [Fact]
-    public async Task EstablishPrincipalAsync_ScopedSerializer_IsResolvedFromTheScopeAsync()
-    {
-        var services = new ServiceCollection();
-        services.AddScoped<UserDirectory>();
-        services.AddCurrentPrincipal<DirectoryPrincipalSerializer>();
-        await using ServiceProvider provider = services.BuildServiceProvider(_validating);
-        await using AsyncServiceScope scope = provider.CreateAsyncScope();
-
-        await scope.ServiceProvider.EstablishPrincipalAsync("42");
-
-        Assert.Equal("alice", scope.ServiceProvider.GetRequiredService<ICurrentPrincipal>().Principal.Identity?.Name);
     }
 }
