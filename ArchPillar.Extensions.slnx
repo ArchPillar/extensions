@@ -106,6 +106,12 @@
   <Folder Name="/src/Primitives.EntityFrameworkCore/">
     <Project Path="src/Primitives.EntityFrameworkCore/ArchPillar.Extensions.Primitives.EntityFrameworkCore.csproj" />
   </Folder>
+  <Folder Name="/src/Principal/">
+    <Project Path="src/Principal/ArchPillar.Extensions.Principal.csproj" />
+  </Folder>
+  <Folder Name="/src/Principal.AspNetCore/">
+    <Project Path="src/Principal.AspNetCore/ArchPillar.Extensions.Principal.AspNetCore.csproj" />
+  </Folder>
   <Folder Name="/src/Localization.MessageFormat/">
     <Project Path="src/Localization.MessageFormat/ArchPillar.Extensions.Localization.MessageFormat.csproj" />
   </Folder>
@@ -154,6 +160,12 @@
   </Folder>
   <Folder Name="/tests/Primitives.EntityFrameworkCore.Tests/">
     <Project Path="tests/Primitives.EntityFrameworkCore.Tests/ArchPillar.Extensions.Primitives.EntityFrameworkCore.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tests/Principal.Tests/">
+    <Project Path="tests/Principal.Tests/ArchPillar.Extensions.Principal.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tests/Principal.AspNetCore.Tests/">
+    <Project Path="tests/Principal.AspNetCore.Tests/ArchPillar.Extensions.Principal.AspNetCore.Tests.csproj" />
   </Folder>
   <Folder Name="/tests/Localization.MessageFormat.Tests/">
     <Project Path="tests/Localization.MessageFormat.Tests/ArchPillar.Extensions.Localization.MessageFormat.Tests.csproj" />
