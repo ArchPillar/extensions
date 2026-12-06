@@ -21,7 +21,7 @@ Nested work in the same scope shares the principal automatically. Work in a **ne
 
 ```csharp
 await using AsyncServiceScope branch = scopeFactory.CreateAsyncScope();
-branch.ServiceProvider.EstablishPrincipal(currentPrincipal.Principal);
+branch.ServiceProvider.GetRequiredService<ICurrentPrincipal>().Establish(currentPrincipal.Principal);
 ```
 
 ## Do not capture `ICurrentPrincipal` beyond its scope

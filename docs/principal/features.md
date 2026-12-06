@@ -31,23 +31,24 @@ public sealed class CancelOrderHandler(ICurrentPrincipal currentPrincipal, Order
 
 ## Establishing a scope
 
-The code that starts a scope establishes its principal, once, with `EstablishPrincipal`, an extension method on the scope's `IServiceProvider`. The scope stores the principal itself:
+The code that starts a scope establishes its principal, once, with `ICurrentPrincipal.Establish`. The scope stores the principal itself:
 
 ```csharp
 await using AsyncServiceScope scope = scopeFactory.CreateAsyncScope();
-scope.ServiceProvider.EstablishPrincipal(principal);
+scope.ServiceProvider.GetRequiredService<ICurrentPrincipal>().Establish(principal);
 ```
 
 A principal that arrived serialized is deserialized first, with the serializer resolved from the new scope:
 
 ```csharp
 IPrincipalSerializer serializer = scope.ServiceProvider.GetRequiredService<IPrincipalSerializer>();
-scope.ServiceProvider.EstablishPrincipal(await serializer.DeserializeAsync(serialized, cancellationToken));
+ClaimsPrincipal principal = await serializer.DeserializeAsync(serialized, cancellationToken);
+scope.ServiceProvider.GetRequiredService<ICurrentPrincipal>().Establish(principal);
 ```
 
 Creating the scope stays your job, so there is one way to establish a principal and no second "create a scope with a principal" path.
 
-A scope acts for one principal from start to end. To act as someone else — impersonation, or the system doing one step on a user's behalf — start a new scope and establish it there.
+A scope acts for one principal from start to end. To act as someone else — impersonation, or the system doing one step on a user's behalf — start a new scope and establish it there. Code that only reads never calls `Establish`: its scope is already established, so the call would throw.
 
 ## Scopes and nesting
 
@@ -59,7 +60,7 @@ Other scopes never see it — there is no ambient fallback. Work that runs in a 
 await Parallel.ForEachAsync(orderIds, cancellationToken, async (orderId, token) =>
 {
     await using AsyncServiceScope branch = scopeFactory.CreateAsyncScope();
-    branch.ServiceProvider.EstablishPrincipal(currentPrincipal.Principal);
+    branch.ServiceProvider.GetRequiredService<ICurrentPrincipal>().Establish(currentPrincipal.Principal);
 
     await branch.ServiceProvider.GetRequiredService<OrderArchiver>().ArchiveAsync(orderId, token);
 });
@@ -71,8 +72,8 @@ await Parallel.ForEachAsync(orderIds, cancellationToken, async (orderId, token) 
 | --- | --- |
 | Reading a principal nobody established | `InvalidOperationException` naming the fixes. |
 | Establishing twice in one scope | `InvalidOperationException`, saying to start a new scope instead. |
-| Establishing on the root provider | `InvalidOperationException` from the container's scope validation, on by default in Development. |
-| Establishing without `AddCurrentPrincipal()` | `InvalidOperationException` naming the missing call. |
+| Resolving `ICurrentPrincipal` from the root provider | `InvalidOperationException` from the container's scope validation, on by default in Development. |
+| Resolving `ICurrentPrincipal` without `AddCurrentPrincipal()` | The container's `InvalidOperationException` for an unregistered service. |
 | A `null` principal | `ArgumentNullException`. |
 | Reading after the scope was disposed | `ObjectDisposedException`, so a captured `ICurrentPrincipal` cannot outlive its scope. |
 | Deserializing a string that is not a serialized principal | `FormatException` — never an anonymous principal. |

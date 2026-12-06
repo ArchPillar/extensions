@@ -30,7 +30,7 @@ Anywhere else, create a scope and establish it yourself:
 
 ```csharp
 await using AsyncServiceScope scope = scopeFactory.CreateAsyncScope();
-scope.ServiceProvider.EstablishPrincipal(principal);
+scope.ServiceProvider.GetRequiredService<ICurrentPrincipal>().Establish(principal);
 ```
 
 Then read it from anything resolved in the scope:

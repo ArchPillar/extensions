@@ -15,7 +15,7 @@ services.AddCurrentPrincipal();
 
 // Wherever a unit of work starts: create a scope, then establish its principal.
 await using AsyncServiceScope scope = scopeFactory.CreateAsyncScope();
-scope.ServiceProvider.EstablishPrincipal(principal);
+scope.ServiceProvider.GetRequiredService<ICurrentPrincipal>().Establish(principal);
 
 // Anywhere inside that scope:
 public sealed class ArchiveOrderHandler(ICurrentPrincipal currentPrincipal)
@@ -28,7 +28,7 @@ In ASP.NET Core, add the `ArchPillar.Extensions.Principal.AspNetCore` package an
 
 ## Establishing a scope
 
-`EstablishPrincipal(ClaimsPrincipal)` is the one way to establish. A principal that arrived serialized, with a remote call or a stored job, is deserialized first with the scope's `IPrincipalSerializer`.
+`ICurrentPrincipal.Establish(ClaimsPrincipal)` is the one way to establish, called by the code that started the scope; everything else only reads `Principal`. A principal that arrived serialized, with a remote call or a stored job, is deserialized first with the scope's `IPrincipalSerializer`.
 
 A scope is established once: establishing twice and reading a principal nobody established both throw. To act as someone else, start a new scope.
 

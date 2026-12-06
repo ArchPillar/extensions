@@ -22,8 +22,7 @@ public static class PrincipalServiceCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(services);
 
-        services.TryAddScoped<CurrentPrincipal>();
-        services.TryAddScoped<ICurrentPrincipal>(static scoped => scoped.GetRequiredService<CurrentPrincipal>());
+        services.TryAddScoped<ICurrentPrincipal, CurrentPrincipal>();
         services.TryAddSingleton<IPrincipalSerializer, JsonPrincipalSerializer>();
 
         return services;

@@ -15,12 +15,13 @@ internal sealed class CurrentPrincipal : ICurrentPrincipal, IDisposable
 
             return _principal ?? throw new InvalidOperationException(
                 "No principal has been established for this scope. In ASP.NET Core, call app.UseCurrentPrincipal(); "
-                + "elsewhere, call EstablishPrincipal on the scope's IServiceProvider right after creating the scope.");
+                + "elsewhere, call ICurrentPrincipal.Establish right after creating the scope.");
         }
     }
 
     public void Establish(ClaimsPrincipal principal)
     {
+        ArgumentNullException.ThrowIfNull(principal);
         ObjectDisposedException.ThrowIf(_disposed, this);
 
         if (_principal is not null)

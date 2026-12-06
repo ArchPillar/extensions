@@ -45,7 +45,7 @@ public static class PrincipalApplicationBuilderExtensions
     {
         if (context.Items.TryAdd(_establishedKey, null))
         {
-            context.RequestServices.EstablishPrincipal(context.User);
+            context.RequestServices.GetRequiredService<ICurrentPrincipal>().Establish(context.User);
         }
 
         return next(context);

@@ -44,7 +44,7 @@ public sealed class NightlyReport(IServiceScopeFactory scopeFactory) : Backgroun
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         await using AsyncServiceScope scope = scopeFactory.CreateAsyncScope();
-        scope.ServiceProvider.EstablishPrincipal(_system);
+        scope.ServiceProvider.GetRequiredService<ICurrentPrincipal>().Establish(_system);
 
         ReportGenerator generator = scope.ServiceProvider.GetRequiredService<ReportGenerator>();
         await generator.RunAsync(stoppingToken);
@@ -80,7 +80,8 @@ var serialized = await serializer.SerializeAsync(currentPrincipal.Principal, can
 // ... later, or elsewhere:
 await using AsyncServiceScope scope = scopeFactory.CreateAsyncScope();
 IPrincipalSerializer receiving = scope.ServiceProvider.GetRequiredService<IPrincipalSerializer>();
-scope.ServiceProvider.EstablishPrincipal(await receiving.DeserializeAsync(serialized, cancellationToken));
+ClaimsPrincipal principal = await receiving.DeserializeAsync(serialized, cancellationToken);
+scope.ServiceProvider.GetRequiredService<ICurrentPrincipal>().Establish(principal);
 ```
 
 The default serializer writes the claims as JSON. To store only a user id instead, see [Custom serializers](features.md#custom-serializers).

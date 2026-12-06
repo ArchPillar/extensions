@@ -82,16 +82,21 @@ Only entry points establish the principal, and each scope is established exactly
 
 ```text
 ASP.NET Core request ── UseCurrentPrincipal() ──► request scope (stores HttpContext.User)
-job runner ─────────── deserialize, then EstablishPrincipal ──► job scope
-remote command worker ─ deserialize, then EstablishPrincipal ──► dispatch scope
-background loop ────── EstablishPrincipal(principal) ──► the scope it creates
-parallel fan-out ───── EstablishPrincipal(current.Principal) ──► each new scope
+job runner ─────────── deserialize, then Establish ──► job scope
+remote command worker ─ deserialize, then Establish ──► dispatch scope
+background loop ────── Establish(principal) ──► the scope it creates
+parallel fan-out ───── Establish(current.Principal) ──► each new scope
 ```
 
-There is one way to establish: `EstablishPrincipal(ClaimsPrincipal principal)`, an
-extension method on the **scope's** `IServiceProvider`. The scope stores the principal
-itself, never a reference to the object it came from. Creating the scope stays the caller's
-job, so there is no second "create a scope with a principal" path.
+There is one way to establish: `ICurrentPrincipal.Establish(ClaimsPrincipal principal)`,
+called on the scope's own `ICurrentPrincipal`. The scope stores the principal itself, never
+a reference to the object it came from. Creating the scope stays the caller's job, so there
+is no second "create a scope with a principal" path.
+
+`Establish` sits on the interface readers use, rather than on a separate writer type.
+Readers never call it: by the time they run, their scope is established, so a call from them
+throws. A separate writer would only make that call harder to find, and the read-only
+guarantee comes from the set-once rule, not from the type.
 
 A principal that arrived serialized — with a remote call, in a stored job — is deserialized
 by the code that received it, with the `IPrincipalSerializer` resolved from the new scope
@@ -100,7 +105,8 @@ by the code that received it, with the `IPrincipalSerializer` resolved from the 
 ```csharp
 await using AsyncServiceScope scope = scopeFactory.CreateAsyncScope();
 IPrincipalSerializer serializer = scope.ServiceProvider.GetRequiredService<IPrincipalSerializer>();
-scope.ServiceProvider.EstablishPrincipal(await serializer.DeserializeAsync(job.SerializedPrincipal, cancellationToken));
+ClaimsPrincipal principal = await serializer.DeserializeAsync(job.SerializedPrincipal, cancellationToken);
+scope.ServiceProvider.GetRequiredService<ICurrentPrincipal>().Establish(principal);
 ```
 
 The serializer belongs to the transports and stores that carry a principal, which configure
@@ -246,6 +252,8 @@ Package `ArchPillar.Extensions.Principal` — namespace `ArchPillar.Extensions.P
 public interface ICurrentPrincipal
 {
     ClaimsPrincipal Principal { get; }
+
+    void Establish(ClaimsPrincipal principal);
 }
 
 public interface IPrincipalSerializer
@@ -268,11 +276,6 @@ public static class PrincipalServiceCollectionExtensions
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TSerializer>(
         this IServiceCollection services)
         where TSerializer : class, IPrincipalSerializer;
-}
-
-public static class PrincipalServiceProviderExtensions
-{
-    public static void EstablishPrincipal(this IServiceProvider scopedServices, ClaimsPrincipal principal);
 }
 ```
 
@@ -297,10 +300,10 @@ Both packages target `net8.0;net9.0;net10.0` and are `IsTrimmable` and `IsAotCom
 
 | Situation | Outcome |
 |---|---|
-| Reading `ICurrentPrincipal.Principal` before anything established it | `InvalidOperationException` naming the fixes (`UseCurrentPrincipal()` in ASP.NET Core; `EstablishPrincipal` after creating a scope). |
+| Reading `ICurrentPrincipal.Principal` before anything established it | `InvalidOperationException` naming the fixes (`UseCurrentPrincipal()` in ASP.NET Core; `Establish` after creating a scope). |
 | Establishing twice in one scope | `InvalidOperationException`, saying to start a new scope instead. |
-| Establishing on the root provider | `InvalidOperationException` from the container's scope validation, on by default in Development. The library adds no check. |
-| Establishing without `AddCurrentPrincipal()` | `InvalidOperationException` naming the missing call. |
+| Resolving `ICurrentPrincipal` from the root provider | `InvalidOperationException` from the container's scope validation, on by default in Development. The library adds no check. |
+| Resolving `ICurrentPrincipal` without `AddCurrentPrincipal()` | The container's `InvalidOperationException` for an unregistered service. |
 | `UseCurrentPrincipal()` without `AddCurrentPrincipal()` | `InvalidOperationException` at startup, with any container that implements `IServiceProviderIsService` (Microsoft.Extensions.DependencyInjection does); otherwise on the first request. |
 | A `null` principal | `ArgumentNullException`. |
 | Reading after the scope was disposed | `ObjectDisposedException`. |
