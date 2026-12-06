@@ -19,7 +19,11 @@ internal readonly struct LocalizedBundle
         HasUserConstructor = hasUserConstructor;
     }
 
-    /// <summary>A concrete, top-level, non-generic class deriving from <c>Localized&lt;TSelf&gt;</c>.</summary>
+    /// <summary>
+    /// A concrete, top-level, non-generic class deriving from <c>Localized&lt;TSelf&gt;</c> closed over itself, whose base
+    /// class names it as a type argument: <c>Foo : Localized&lt;Foo&gt;</c>, or <c>Foo : AppStrings&lt;Foo&gt;</c> through a
+    /// generic intermediate base.
+    /// </summary>
     public bool IsBundle { get; }
 
     /// <summary>The bundle is a record — registrable, but excluded from constructor generation.</summary>
@@ -66,7 +70,8 @@ internal static class LocalizedBundleClassifier
             return default;
         }
 
-        if (!DerivesFrom(type, localizedBase))
+        if (!type.DeclaringSyntaxReferences.Any(reference => reference.GetSyntax() is TypeDeclarationSyntax declaration && NamesItselfInBaseClass(declaration)) ||
+            !DerivesFromLocalizedSelf(type, localizedBase))
         {
             return default;
         }
@@ -80,13 +85,43 @@ internal static class LocalizedBundleClassifier
             hasUserConstructor);
     }
 
-    private static bool DerivesFrom(INamedTypeSymbol type, INamedTypeSymbol localizedBase)
+    // The syntactic half of the bundle test, cheap enough to gate the generator's semantic work. C# puts the base
+    // class first in a base list, so only that entry is read.
+    public static bool NamesItselfInBaseClass(TypeDeclarationSyntax declaration)
+    {
+        if (declaration.BaseList is not { Types.Count: > 0 } baseList ||
+            RightmostName(baseList.Types[0].Type) is not GenericNameSyntax baseClass)
+        {
+            return false;
+        }
+
+        var name = declaration.Identifier.ValueText;
+        foreach (TypeSyntax argument in baseClass.TypeArgumentList.Arguments)
+        {
+            if (RightmostName(argument) is IdentifierNameSyntax identifier && identifier.Identifier.ValueText == name)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static SimpleNameSyntax? RightmostName(TypeSyntax type) => type switch
+    {
+        SimpleNameSyntax simple => simple,
+        QualifiedNameSyntax qualified => qualified.Right,
+        AliasQualifiedNameSyntax aliasQualified => aliasQualified.Name,
+        _ => null,
+    };
+
+    private static bool DerivesFromLocalizedSelf(INamedTypeSymbol type, INamedTypeSymbol localizedBase)
     {
         for (INamedTypeSymbol? current = type.BaseType; current is not null; current = current.BaseType)
         {
             if (SymbolEqualityComparer.Default.Equals(current.OriginalDefinition, localizedBase))
             {
-                return true;
+                return SymbolEqualityComparer.Default.Equals(current.TypeArguments[0], type);
             }
         }
 

@@ -117,6 +117,11 @@ Localized<ButtonLabels>(loc)`.
 > generated only when the project references the DI package, and is `internal`, so a library that exposes
 > bundles registers its own. When DI is referenced, analyzer `APL0010` flags a non-`partial`, constructor-less
 > bundle and offers a one-click fix to mark it `partial`.
+>
+> A bundle is a class whose base class names it: `ButtonLabels : Localized<ButtonLabels>`, or
+> `ButtonLabels : AppStrings<ButtonLabels>` through a generic base of your own that passes the type on to
+> `Localized<TSelf>`. A subclass of a bundle (`AdminLabels : ButtonLabels`) shares its parent's strings and is
+> not a bundle of its own, so it gets no generated constructors or registration.
 
 ## The ambient store
 
