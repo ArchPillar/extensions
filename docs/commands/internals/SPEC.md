@@ -54,9 +54,7 @@ public interface ICommand<out TResult> : IRequest;      // with result
 Handlers mirror it:
 
 ```csharp
-public interface IRequestHandler;                       // base marker (plumbing)
-
-public interface ICommandHandler<in TCommand> : IRequestHandler
+public interface ICommandHandler<in TCommand>
     where TCommand : ICommand
 {
     Task ValidateAsync(TCommand command, IValidationContext context, CancellationToken cancellationToken)
@@ -65,7 +63,7 @@ public interface ICommandHandler<in TCommand> : IRequestHandler
     Task<OperationResult> HandleAsync(TCommand command, CancellationToken cancellationToken);
 }
 
-public interface ICommandHandler<in TCommand, TResult> : IRequestHandler
+public interface ICommandHandler<in TCommand, TResult>
     where TCommand : ICommand<TResult>
 {
     Task ValidateAsync(TCommand command, IValidationContext context, CancellationToken cancellationToken)
@@ -78,7 +76,7 @@ public interface ICommandHandler<in TCommand, TResult> : IRequestHandler
 Optional batch handlers — separate from the single-command handler and self-contained: the batch handler owns both validation and processing for the batch.
 
 ```csharp
-public interface IBatchCommandHandler<in TCommand> : IRequestHandler
+public interface IBatchCommandHandler<in TCommand>
     where TCommand : ICommand
 {
     Task ValidateAsync(IReadOnlyList<TCommand> commands, IValidationContext validation, CancellationToken cancellationToken)
@@ -87,7 +85,7 @@ public interface IBatchCommandHandler<in TCommand> : IRequestHandler
     Task<OperationResult> HandleBatchAsync(IReadOnlyList<TCommand> commands, CancellationToken cancellationToken);
 }
 
-public interface IBatchCommandHandler<in TCommand, TResult> : IRequestHandler
+public interface IBatchCommandHandler<in TCommand, TResult>
     where TCommand : ICommand<TResult>
 {
     Task ValidateAsync(IReadOnlyList<TCommand> commands, IValidationContext validation, CancellationToken cancellationToken)
@@ -116,8 +114,8 @@ so an authorization failure wins over an input-shape failure. Top-level (non-fie
 | `NotNull` / `NotEmpty` / `NotBlank` | `BadRequest` | yes (via `[CallerArgumentExpression]`) | shape |
 | `Range` / `MaxLength` / `MinLength` / `Matches` | `BadRequest` | yes | shape; populates `Extensions` (`min`/`max`/`actual`/`pattern`/`length`) |
 | `Exists<T>` | `NotFound` | no | top-level — emits a non-field error so `Problem.Title`/`Detail` carry the message |
-| `Authenticate` | `Unauthorized` | — | top-level, captures rule expression |
-| `Authorize` | `Forbidden` | — | top-level |
+| `Authenticate` | `Unauthorized` | — | top-level; condition text deliberately not captured |
+| `Authorize` | `Forbidden` | — | top-level; condition text deliberately not captured |
 | `Conflict` | `Conflict` | — | top-level |
 | `Must` | `BadRequest` | optional | escape hatch |
 | `Require` | caller-supplied | optional | full escape hatch |
@@ -193,10 +191,13 @@ User-added middlewares append to the chain. The order is significant: telemetry 
 
 - A handler may `return OperationResult.Failed(...)` or `throw OperationResult.Failed(...)`. Both produce the same outcome to the caller.
 - Throwing any non-`OperationException` exception produces `OperationResult.Failed(ex)` with status 500.
-- A missing handler registration produces `OperationResult.Failed(...)` at dispatch time; opt into startup validation to surface this earlier.
+- A missing handler registration produces `OperationResult.Failed(...)` at dispatch time.
+  Startup validation does **not** catch this: `ValidateCommandRegistrations()` resolves the
+  handlers that *are* registered, so it surfaces unsatisfied constructor dependencies, never a
+  command type that was never registered at all.
 
 ## What this library deliberately does not do
 
 - **No request/query types.** This library is command-only by design; introducing query types would push it toward a generic request dispatcher with a much broader surface — an explicit non-goal.
-- **No streams or generators.** Commands are unary. Streaming belongs in domain-specific code or in a Pulse channel.
+- **No streams or generators.** Commands are unary. Streaming belongs in domain-specific code.
 - **No `Send` overload that ignores the result.** Every dispatch produces an outcome; ignoring it is the caller's choice.

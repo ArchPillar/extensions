@@ -250,11 +250,16 @@ public static class ValidationExtensions
     }
 
     /// <summary>Adds an <c>unauthorized</c> error (status 401) if <paramref name="condition"/> is <c>false</c>.</summary>
+    /// <remarks>
+    /// The condition's source text is deliberately not captured. An
+    /// <see cref="OperationError"/> travels to the caller, so recording the
+    /// predicate would disclose internal rule logic in the response body.
+    /// Supply <paramref name="detail"/> when the caller should be told why.
+    /// </remarks>
     public static IValidationContext Authenticate(
         this IValidationContext context,
         bool condition,
-        string? detail = null,
-        [CallerArgumentExpression(nameof(condition))] string? rule = null)
+        string? detail = null)
     {
         ArgumentNullException.ThrowIfNull(context);
 
@@ -263,19 +268,23 @@ public static class ValidationExtensions
             context.AddError(null, new OperationError(
                 "unauthorized",
                 detail ?? "Authentication is required.",
-                OperationStatus.Unauthorized,
-                rule is null ? null : new Dictionary<string, object?> { ["rule"] = rule }));
+                OperationStatus.Unauthorized));
         }
 
         return context;
     }
 
     /// <summary>Adds a <c>forbidden</c> error (status 403) if <paramref name="condition"/> is <c>false</c>.</summary>
+    /// <remarks>
+    /// The condition's source text is deliberately not captured. An
+    /// <see cref="OperationError"/> travels to the caller, so recording the
+    /// predicate would disclose internal rule logic in the response body.
+    /// Supply <paramref name="detail"/> when the caller should be told why.
+    /// </remarks>
     public static IValidationContext Authorize(
         this IValidationContext context,
         bool condition,
-        string? detail = null,
-        [CallerArgumentExpression(nameof(condition))] string? rule = null)
+        string? detail = null)
     {
         ArgumentNullException.ThrowIfNull(context);
 
@@ -283,9 +292,8 @@ public static class ValidationExtensions
         {
             context.AddError(null, new OperationError(
                 "forbidden",
-                detail ?? (rule is null ? "Not authorized." : $"Not authorized: {rule}."),
-                OperationStatus.Forbidden,
-                rule is null ? null : new Dictionary<string, object?> { ["rule"] = rule }));
+                detail ?? "Not authorized.",
+                OperationStatus.Forbidden));
         }
 
         return context;
