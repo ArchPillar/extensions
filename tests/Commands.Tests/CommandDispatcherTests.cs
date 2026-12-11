@@ -185,4 +185,41 @@ public class CommandDispatcherTests
             return Ok();
         }
     }
+
+    [Fact]
+    public async Task SendAsync_HandlerWithoutValidateAsync_HandlesTheCommandAsync()
+    {
+        using IHost host = CommandsTestHost.Create(services => services.AddCommandHandler<Touch, TouchHandler>());
+
+        OperationResult result = await host.DispatchAsync(dispatcher => dispatcher.SendAsync(new Touch()));
+
+        Assert.Equal(OperationStatus.NoContent, result.Status);
+    }
+
+    [Fact]
+    public async Task SendAsyncOfTResult_HandlerWithoutValidateAsync_HandlesTheCommandAsync()
+    {
+        using IHost host = CommandsTestHost.Create(services => services.AddCommandHandler<CountItems, int, CountItemsHandler>());
+
+        OperationResult<int> result = await host.DispatchAsync(dispatcher => dispatcher.SendAsync(new CountItems()));
+
+        Assert.Equal(7, result.Value);
+    }
+
+    private sealed record Touch : ICommand;
+
+    // Implements the interface directly, relying on its no-op ValidateAsync.
+    private sealed class TouchHandler : ICommandHandler<Touch>
+    {
+        public Task<OperationResult> HandleAsync(Touch command, CancellationToken cancellationToken)
+            => Task.FromResult(OperationResult.NoContent());
+    }
+
+    private sealed record CountItems : ICommand<int>;
+
+    private sealed class CountItemsHandler : ICommandHandler<CountItems, int>
+    {
+        public Task<OperationResult<int>> HandleAsync(CountItems command, CancellationToken cancellationToken)
+            => Task.FromResult(OperationResult.Ok(7));
+    }
 }

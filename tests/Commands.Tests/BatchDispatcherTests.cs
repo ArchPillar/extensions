@@ -413,6 +413,7 @@ public class BatchDispatcherTests
         await host.DispatchAsync(dispatcher => dispatcher.SendBatchAsync<PlaceOrder>([new(""), new("c1")]));
 
         Assert.Equal([false, false], log.ErrorsSeenByValidator);
+        Assert.Equal([0, 0], log.EntriesSeenByValidator);
     }
 
     [Fact]
@@ -497,6 +498,7 @@ public class BatchDispatcherTests
         public override Task ValidateAsync(PlaceOrder command, IValidationContext context, CancellationToken cancellationToken)
         {
             log.ErrorsSeenByValidator.Add(context.HasErrors);
+            log.EntriesSeenByValidator.Add(context.Entries.Count);
             if (command.ValidatorThrows)
             {
                 throw new InvalidOperationException("The validator failed.");
@@ -531,6 +533,8 @@ public class BatchDispatcherTests
 
         public List<bool> ErrorsSeenByValidator { get; } = [];
 
+        public List<int> EntriesSeenByValidator { get; } = [];
+
         public List<string?> DispatchValidationFields { get; } = [];
 
         public CancellationTokenSource Cancellation { get; } = new();
@@ -564,5 +568,34 @@ public class BatchDispatcherTests
 
             return Created(Guid.NewGuid());
         }
+    }
+
+    [Fact]
+    public async Task SendBatchAsync_BatchHandlerWithoutValidateAsync_HandlesTheBatchAsync()
+    {
+        using IHost host = CommandsTestHost.Create(services =>
+        {
+            services.AddCommandHandler<Ping, PingHandler>();
+            services.AddBatchCommandHandler<Ping, PingBatchHandler>();
+        });
+
+        OperationResult result = await host.DispatchAsync(dispatcher => dispatcher.SendBatchAsync<Ping>([new(), new()]));
+
+        Assert.Equal(OperationStatus.Accepted, result.Status);
+    }
+
+    private sealed record Ping : ICommand;
+
+    private sealed class PingHandler : ICommandHandler<Ping>
+    {
+        public Task<OperationResult> HandleAsync(Ping command, CancellationToken cancellationToken)
+            => Task.FromResult(OperationResult.NoContent());
+    }
+
+    // Implements the interface directly, relying on its no-op ValidateAsync.
+    private sealed class PingBatchHandler : IBatchCommandHandler<Ping>
+    {
+        public Task<OperationResult> HandleBatchAsync(IReadOnlyList<Ping> commands, CancellationToken cancellationToken)
+            => Task.FromResult(OperationResult.Accepted());
     }
 }

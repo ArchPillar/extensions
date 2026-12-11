@@ -94,6 +94,19 @@ public class ValidationExtensionsTests
     }
 
     [Fact]
+    public void MinLength_TooShort_AddsTooShortErrorWithExtensions()
+    {
+        var ctx = new ValidationContext();
+        ctx.MinLength("ab", 3);
+
+        ValidationEntry entry = Assert.Single(ctx.Entries);
+        Assert.Equal("too_short", entry.Error.Type);
+        Assert.NotNull(entry.Error.Extensions);
+        Assert.Equal(3, entry.Error.Extensions["min"]);
+        Assert.Equal(2, entry.Error.Extensions["length"]);
+    }
+
+    [Fact]
     public void Matches_NotMatching_AddsInvalidFormatError()
     {
         var ctx = new ValidationContext();
