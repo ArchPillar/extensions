@@ -1,11 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework />
-    <TargetFrameworks>net8.0;net9.0;net10.0</TargetFrameworks>
-  </PropertyGroup>
-
-  <PropertyGroup>
     <PackageId>ArchPillar.Extensions.Pipelines</PackageId>
     <Description>A lightweight, allocation-free async middleware pipeline for .NET with built-in Microsoft.Extensions.DependencyInjection integration. Ships Pipeline&lt;T&gt; built on pre-composed nested lambdas — reusable across invocations with zero per-call allocations on the synchronous hot path.</Description>
     <PackageTags>pipeline;middleware;di;async;nested-lambdas;microsoft-extensions-dependencyinjection</PackageTags>
