@@ -166,6 +166,86 @@ public class ServiceCollectionExtensionsTests
     }
 
     [Fact]
+    public void ValidateCommandRegistrations_BatchHandlerWithoutCommandHandler_Throws()
+    {
+        using IHost host = CommandsTestHost.Create(services => services.AddBatchCommandHandler<CompositionProbe, CompositionProbeBatchHandler>());
+
+        InvalidOperationException exception = Assert.Throws<InvalidOperationException>(() => host.Services.ValidateCommandRegistrations());
+
+        Assert.Contains(typeof(CompositionProbe).FullName!, exception.Message);
+        Assert.Contains("ICommandHandler<CompositionProbe>", exception.Message);
+    }
+
+    [Fact]
+    public void ValidateCommandRegistrations_BatchHandlerWithBrokenDependency_Throws()
+    {
+        using IHost host = CommandsTestHost.Create(
+            services =>
+            {
+                services.AddCommandHandler<CompositionProbe, CompositionProbeHandler>();
+                services.AddBatchCommandHandler<CompositionProbe, BrokenBatchHandler>();
+            },
+            validateOnBuild: false);
+
+        InvalidOperationException exception = Assert.Throws<InvalidOperationException>(() => host.Services.ValidateCommandRegistrations());
+
+        Assert.Contains(typeof(CompositionProbe).FullName!, exception.Message);
+        Assert.Contains(nameof(MissingDependency), exception.InnerException?.Message);
+    }
+
+    [Fact]
+    public void ValidateCommandRegistrations_HandlerWithBrokenDependency_Throws()
+    {
+        using IHost host = CommandsTestHost.Create(
+            services => services.AddCommandHandler<CompositionProbe, BrokenHandler>(),
+            validateOnBuild: false);
+
+        InvalidOperationException exception = Assert.Throws<InvalidOperationException>(() => host.Services.ValidateCommandRegistrations());
+
+        Assert.Contains(typeof(CompositionProbe).FullName!, exception.Message);
+        Assert.Contains(nameof(MissingDependency), exception.InnerException?.Message);
+    }
+
+    [Fact]
+    public void ValidateCommandRegistrations_AllResolvable_ReturnsTheProvider()
+    {
+        using IHost host = CommandsTestHost.Create(services =>
+        {
+            services.AddCommandHandler<CompositionProbe, CompositionProbeHandler>();
+            services.AddBatchCommandHandler<CompositionProbe, CompositionProbeBatchHandler>();
+        });
+
+        Assert.Same(host.Services, host.Services.ValidateCommandRegistrations());
+    }
+
+    private sealed class MissingDependency;
+
+    private sealed class BrokenHandler(MissingDependency dependency) : CommandHandlerBase<CompositionProbe>
+    {
+        public MissingDependency Dependency { get; } = dependency;
+
+        public override Task ValidateAsync(CompositionProbe command, IValidationContext context, CancellationToken cancellationToken)
+            => Task.CompletedTask;
+
+        public override Task<OperationResult> HandleAsync(CompositionProbe command, CancellationToken cancellationToken)
+            => NoContent();
+    }
+
+    private sealed class CompositionProbeBatchHandler : IBatchCommandHandler<CompositionProbe>
+    {
+        public Task<OperationResult> HandleBatchAsync(IReadOnlyList<CompositionProbe> commands, CancellationToken cancellationToken)
+            => Task.FromResult(OperationResult.NoContent());
+    }
+
+    private sealed class BrokenBatchHandler(MissingDependency dependency) : IBatchCommandHandler<CompositionProbe>
+    {
+        public MissingDependency Dependency { get; } = dependency;
+
+        public Task<OperationResult> HandleBatchAsync(IReadOnlyList<CompositionProbe> commands, CancellationToken cancellationToken)
+            => Task.FromResult(OperationResult.NoContent());
+    }
+
+    [Fact]
     public void Registry_TryGet_FindsOnlyRegisteredCommands()
     {
         using IHost host = CommandsTestHost.Create(services => services.AddCommandHandler<CancelOrder, TestCancelOrderHandler>());

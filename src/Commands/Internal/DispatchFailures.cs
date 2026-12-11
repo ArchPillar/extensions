@@ -11,10 +11,16 @@ internal static class DispatchFailures
     {
         var detail = batchHandler is null
             ? $"No command handler is registered for {commandType.FullName}. Register one with AddCommandHandler."
-            : $"{commandType.FullName} has a batch handler but no command handler. The batch handler is optional; "
-                + $"the command handler is required: register {Describe(batchHandler.CommandHandlerType)} with AddCommandHandler.";
+            : CommandHandlerRequired(batchHandler);
 
         return Build("command_handler_missing", detail);
+    }
+
+    // Also the startup validation's message for a batch handler registered alone.
+    public static string CommandHandlerRequired(BatchHandlerRegistration batchHandler)
+    {
+        return $"{batchHandler.CommandType.FullName} has a batch handler but no command handler. The batch handler is optional; "
+            + $"the command handler is required: register {Describe(batchHandler.CommandHandlerType)} with AddCommandHandler.";
     }
 
     public static OperationFailure ResultMissing(Type commandType)

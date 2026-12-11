@@ -180,9 +180,10 @@ public static class ServiceCollectionExtensions
     }
 
     /// <summary>
-    /// Resolves every registered command handler from a freshly-created scope
-    /// to verify constructor dependencies are satisfied. Throws on the first
-    /// handler that fails to resolve, with the offending command type in the
+    /// Resolves every registered command handler and batch handler from a
+    /// freshly-created scope to verify constructor dependencies are satisfied,
+    /// and checks that every batch handler has the command handler it requires.
+    /// Throws on the first problem, with the offending command type in the
     /// message.
     /// </summary>
     /// <remarks>
@@ -193,12 +194,21 @@ public static class ServiceCollectionExtensions
     /// </remarks>
     /// <param name="services">A service provider built from the configured collection.</param>
     /// <returns>The service provider, for chaining.</returns>
-    /// <exception cref="InvalidOperationException">Thrown when any handler fails to resolve.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// Thrown when a batch handler is registered without a command handler, or
+    /// when any handler fails to resolve.
+    /// </exception>
     public static IServiceProvider ValidateCommandRegistrations(this IServiceProvider services)
     {
         ArgumentNullException.ThrowIfNull(services);
 
         CommandRegistry registry = services.GetRequiredService<CommandRegistry>();
+        BatchHandlerRegistration? batchOnly = registry.BatchOnlyHandlers.FirstOrDefault();
+        if (batchOnly is not null)
+        {
+            throw new InvalidOperationException(DispatchFailures.CommandHandlerRequired(batchOnly));
+        }
+
         using IServiceScope scope = services.CreateScope();
 
         foreach (CommandRegistration registration in registry.Registrations)
@@ -206,6 +216,7 @@ public static class ServiceCollectionExtensions
             try
             {
                 registration.ResolveHandler(scope.ServiceProvider);
+                registration.ResolveBatchHandler(scope.ServiceProvider);
             }
             catch (Exception ex)
             {

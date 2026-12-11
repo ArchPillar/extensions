@@ -22,6 +22,9 @@ internal sealed class CommandRegistry(
         return registration is not null;
     }
 
+    public IEnumerable<BatchHandlerRegistration> BatchOnlyHandlers
+        => BatchHandlers.Where(batchHandler => !TryGet(batchHandler.CommandType, out _));
+
     public BatchHandlerRegistration? FindBatchHandler(Type commandType)
     {
         return BatchHandlers.LastOrDefault(batchHandler => batchHandler.CommandType == commandType);
