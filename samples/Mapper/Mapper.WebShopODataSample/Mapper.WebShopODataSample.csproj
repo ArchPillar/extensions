@@ -2,8 +2,6 @@
 
     <PropertyGroup>
         <!-- Override library defaults — this is an application, not a library -->
-        <!-- OData 9.x targets net8.0; this sample is a tech demo, not a framework recommendation -->
-        <TargetFramework>net8.0</TargetFramework>
         <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
         <GenerateDocumentationFile>false</GenerateDocumentationFile>
         <Nullable>enable</Nullable>

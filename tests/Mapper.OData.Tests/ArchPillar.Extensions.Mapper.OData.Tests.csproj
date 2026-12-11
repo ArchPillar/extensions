@@ -1,8 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <!-- Must match Mapper.WebShopODataSample target framework (OData 9.x requires net8.0) -->
-    <TargetFramework>net8.0</TargetFramework>
     <RootNamespace>Mapper.WebShopODataSample</RootNamespace>
     <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
