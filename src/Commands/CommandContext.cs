@@ -24,7 +24,7 @@ public sealed class CommandContext : IPipelineContext
     /// </summary>
     /// <param name="command">The command being dispatched.</param>
     /// <exception cref="ArgumentNullException">Thrown if <paramref name="command"/> is <c>null</c>.</exception>
-    public CommandContext(IRequest command)
+    public CommandContext(IDispatchable command)
     {
         ArgumentNullException.ThrowIfNull(command);
         Command = command;
@@ -46,7 +46,7 @@ public sealed class CommandContext : IPipelineContext
     /// </param>
     /// <exception cref="ArgumentNullException">Thrown if <paramref name="commands"/> or <paramref name="commandType"/> is <c>null</c>.</exception>
     /// <exception cref="ArgumentException">Thrown if <paramref name="commands"/> is empty.</exception>
-    public CommandContext(IReadOnlyList<IRequest> commands, Type commandType)
+    public CommandContext(IReadOnlyList<IDispatchable> commands, Type commandType)
     {
         ArgumentNullException.ThrowIfNull(commands);
         ArgumentNullException.ThrowIfNull(commandType);
@@ -64,13 +64,13 @@ public sealed class CommandContext : IPipelineContext
     /// The command being dispatched in single mode; <c>null</c> when this
     /// context represents a batch (see <see cref="BatchCommands"/>).
     /// </summary>
-    public IRequest? Command { get; }
+    public IDispatchable? Command { get; }
 
     /// <summary>
     /// The commands being dispatched as a batch; <c>null</c> in single mode.
     /// Middlewares can use <see cref="IsBatch"/> to branch.
     /// </summary>
-    public IReadOnlyList<IRequest>? BatchCommands { get; }
+    public IReadOnlyList<IDispatchable>? BatchCommands { get; }
 
     /// <summary><c>true</c> when this context represents a batch dispatch.</summary>
     public bool IsBatch => BatchCommands is not null;

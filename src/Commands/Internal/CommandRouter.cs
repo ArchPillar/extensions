@@ -63,7 +63,7 @@ internal sealed class CommandRouter : IPipelineHandler<CommandContext>
     private Task HandleBatchAsync(
         CommandInvokerDescriptor descriptor,
         CommandContext context,
-        IReadOnlyList<IRequest> commands,
+        IReadOnlyList<IDispatchable> commands,
         CancellationToken cancellationToken)
     {
         // Two batch shapes — both terminate inside the router so wrapping
@@ -77,7 +77,7 @@ internal sealed class CommandRouter : IPipelineHandler<CommandContext>
     private async Task HandleBatchHandlerAsync(
         CommandInvokerDescriptor descriptor,
         CommandContext context,
-        IReadOnlyList<IRequest> commands,
+        IReadOnlyList<IDispatchable> commands,
         CancellationToken cancellationToken)
     {
         // Precondition of the batch handler path: both delegates are present.
@@ -103,7 +103,7 @@ internal sealed class CommandRouter : IPipelineHandler<CommandContext>
     private async Task IterateBatchAsync(
         CommandInvokerDescriptor descriptor,
         CommandContext context,
-        IReadOnlyList<IRequest> commands,
+        IReadOnlyList<IDispatchable> commands,
         CancellationToken cancellationToken)
     {
         // No batch handler — iterate the input list and run the per-command

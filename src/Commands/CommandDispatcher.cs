@@ -61,7 +61,7 @@ internal sealed class CommandDispatcher : ICommandDispatcher
             return OperationResult.NoContent();
         }
 
-        var requests = new IRequest[commands.Count];
+        var requests = new IDispatchable[commands.Count];
         for (var i = 0; i < commands.Count; i++)
         {
             ArgumentNullException.ThrowIfNull(commands[i]);
@@ -91,7 +91,7 @@ internal sealed class CommandDispatcher : ICommandDispatcher
             return OperationResult.Ok<IReadOnlyList<TResult>>([]);
         }
 
-        var requests = new IRequest[commands.Count];
+        var requests = new IDispatchable[commands.Count];
         for (var i = 0; i < commands.Count; i++)
         {
             ArgumentNullException.ThrowIfNull(commands[i]);

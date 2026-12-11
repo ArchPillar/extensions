@@ -73,13 +73,13 @@ public static class ServiceCollectionExtensions
 
         return services;
 
-        static async Task ValidateAsync(IServiceProvider services, IRequest command, Validation.IValidationContext validation, CancellationToken cancellationToken)
+        static async Task ValidateAsync(IServiceProvider services, IDispatchable command, Validation.IValidationContext validation, CancellationToken cancellationToken)
         {
             ICommandHandler<TCommand> handler = services.GetRequiredService<ICommandHandler<TCommand>>();
             await handler.ValidateAsync((TCommand)command, validation, cancellationToken).ConfigureAwait(false);
         }
 
-        static async Task<OperationResult> InvokeAsync(IServiceProvider services, IRequest command, CancellationToken cancellationToken)
+        static async Task<OperationResult> InvokeAsync(IServiceProvider services, IDispatchable command, CancellationToken cancellationToken)
         {
             ICommandHandler<TCommand> handler = services.GetRequiredService<ICommandHandler<TCommand>>();
             return await handler.HandleAsync((TCommand)command, cancellationToken).ConfigureAwait(false);
@@ -125,13 +125,13 @@ public static class ServiceCollectionExtensions
 
         return services;
 
-        static async Task ValidateAsync(IServiceProvider services, IRequest command, Validation.IValidationContext validation, CancellationToken cancellationToken)
+        static async Task ValidateAsync(IServiceProvider services, IDispatchable command, Validation.IValidationContext validation, CancellationToken cancellationToken)
         {
             ICommandHandler<TCommand, TResult> handler = services.GetRequiredService<ICommandHandler<TCommand, TResult>>();
             await handler.ValidateAsync((TCommand)command, validation, cancellationToken).ConfigureAwait(false);
         }
 
-        static async Task<OperationResult> InvokeAsync(IServiceProvider services, IRequest command, CancellationToken cancellationToken)
+        static async Task<OperationResult> InvokeAsync(IServiceProvider services, IDispatchable command, CancellationToken cancellationToken)
         {
             ICommandHandler<TCommand, TResult> handler = services.GetRequiredService<ICommandHandler<TCommand, TResult>>();
             return await handler.HandleAsync((TCommand)command, cancellationToken).ConfigureAwait(false);
@@ -178,7 +178,7 @@ public static class ServiceCollectionExtensions
 
         static async Task ValidateBatchAsync(
             IServiceProvider services,
-            IReadOnlyList<IRequest> commands,
+            IReadOnlyList<IDispatchable> commands,
             Validation.IValidationContext validation,
             CancellationToken cancellationToken)
         {
@@ -194,7 +194,7 @@ public static class ServiceCollectionExtensions
 
         static async Task<OperationResult> InvokeBatchAsync(
             IServiceProvider services,
-            IReadOnlyList<IRequest> commands,
+            IReadOnlyList<IDispatchable> commands,
             CancellationToken cancellationToken)
         {
             IBatchCommandHandler<TCommand> handler = services.GetRequiredService<IBatchCommandHandler<TCommand>>();
@@ -245,7 +245,7 @@ public static class ServiceCollectionExtensions
 
         static async Task ValidateBatchAsync(
             IServiceProvider services,
-            IReadOnlyList<IRequest> commands,
+            IReadOnlyList<IDispatchable> commands,
             Validation.IValidationContext validation,
             CancellationToken cancellationToken)
         {
@@ -261,7 +261,7 @@ public static class ServiceCollectionExtensions
 
         static async Task<OperationResult> InvokeBatchAsync(
             IServiceProvider services,
-            IReadOnlyList<IRequest> commands,
+            IReadOnlyList<IDispatchable> commands,
             CancellationToken cancellationToken)
         {
             IBatchCommandHandler<TCommand, TResult> handler = services.GetRequiredService<IBatchCommandHandler<TCommand, TResult>>();

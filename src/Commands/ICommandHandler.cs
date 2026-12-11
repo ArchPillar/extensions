@@ -4,6 +4,17 @@ using ArchPillar.Extensions.Operations;
 namespace ArchPillar.Extensions.Commands;
 
 /// <summary>
+/// Base of every handler interface: <see cref="ICommandHandler{TCommand}"/>,
+/// <see cref="ICommandHandler{TCommand, TResult}"/>,
+/// <see cref="IBatchCommandHandler{TCommand}"/> and
+/// <see cref="IBatchCommandHandler{TCommand, TResult}"/>. Application code
+/// implements one of those, never this directly.
+/// </summary>
+public interface ICommandHandler
+{
+}
+
+/// <summary>
 /// Handles a command that produces no payload — only a status carried in the
 /// returned <see cref="OperationResult"/>. The dispatcher still awaits the
 /// handler and returns the outcome to the caller.
@@ -16,7 +27,7 @@ namespace ArchPillar.Extensions.Commands;
 /// derive from <see cref="CommandHandlerBase{TCommand}"/>) to add per-command
 /// rules.
 /// </remarks>
-public interface ICommandHandler<in TCommand> : IRequestHandler
+public interface ICommandHandler<in TCommand> : ICommandHandler
     where TCommand : ICommand
 {
     /// <summary>
@@ -51,7 +62,7 @@ public interface ICommandHandler<in TCommand> : IRequestHandler
 /// </summary>
 /// <typeparam name="TCommand">The command type.</typeparam>
 /// <typeparam name="TResult">The payload type returned on success.</typeparam>
-public interface ICommandHandler<in TCommand, TResult> : IRequestHandler
+public interface ICommandHandler<in TCommand, TResult> : ICommandHandler
     where TCommand : ICommand<TResult>
 {
     /// <inheritdoc cref="ICommandHandler{TCommand}.ValidateAsync"/>

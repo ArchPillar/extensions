@@ -7,8 +7,8 @@ internal sealed class BatchInvokerEntry
 {
     public BatchInvokerEntry(
         Type commandType,
-        Func<IServiceProvider, IReadOnlyList<IRequest>, IValidationContext, CancellationToken, Task> validateBatchAsync,
-        Func<IServiceProvider, IReadOnlyList<IRequest>, CancellationToken, Task<OperationResult>> invokeBatchAsync)
+        Func<IServiceProvider, IReadOnlyList<IDispatchable>, IValidationContext, CancellationToken, Task> validateBatchAsync,
+        Func<IServiceProvider, IReadOnlyList<IDispatchable>, CancellationToken, Task<OperationResult>> invokeBatchAsync)
     {
         CommandType = commandType;
         ValidateBatchAsync = validateBatchAsync;
@@ -17,7 +17,7 @@ internal sealed class BatchInvokerEntry
 
     public Type CommandType { get; }
 
-    public Func<IServiceProvider, IReadOnlyList<IRequest>, IValidationContext, CancellationToken, Task> ValidateBatchAsync { get; }
+    public Func<IServiceProvider, IReadOnlyList<IDispatchable>, IValidationContext, CancellationToken, Task> ValidateBatchAsync { get; }
 
-    public Func<IServiceProvider, IReadOnlyList<IRequest>, CancellationToken, Task<OperationResult>> InvokeBatchAsync { get; }
+    public Func<IServiceProvider, IReadOnlyList<IDispatchable>, CancellationToken, Task<OperationResult>> InvokeBatchAsync { get; }
 }

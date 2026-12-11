@@ -10,7 +10,7 @@ namespace ArchPillar.Extensions.Commands;
 /// <see cref="ICommandHandler{TCommand}"/>. Cross-cutting concerns are layered
 /// as middlewares on the shared command pipeline.
 /// </remarks>
-public interface ICommand : IRequest
+public interface ICommand : IDispatchable
 {
 }
 
@@ -24,6 +24,6 @@ public interface ICommand : IRequest
 /// A command type is registered against exactly one
 /// <see cref="ICommandHandler{TCommand, TResult}"/>.
 /// </remarks>
-public interface ICommand<out TResult> : IRequest
+public interface ICommand<out TResult> : IDispatchable
 {
 }
