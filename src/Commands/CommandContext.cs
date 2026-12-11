@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using ArchPillar.Extensions.Commands.Internal;
 using ArchPillar.Extensions.Commands.Validation;
 using ArchPillar.Extensions.Pipelines;
 using ArchPillar.Extensions.Operations;
@@ -19,12 +20,7 @@ namespace ArchPillar.Extensions.Commands;
 /// </remarks>
 public sealed class CommandContext : IPipelineContext
 {
-    /// <summary>
-    /// Initializes a new <see cref="CommandContext"/> for a single dispatch.
-    /// </summary>
-    /// <param name="command">The command being dispatched.</param>
-    /// <exception cref="ArgumentNullException">Thrown if <paramref name="command"/> is <c>null</c>.</exception>
-    public CommandContext(IDispatchable command)
+    internal CommandContext(IDispatchable command)
     {
         ArgumentNullException.ThrowIfNull(command);
         Command = command;
@@ -32,28 +28,12 @@ public sealed class CommandContext : IPipelineContext
         Validation = new ValidationContext();
     }
 
-    /// <summary>
-    /// Initializes a new <see cref="CommandContext"/> for a batch dispatch.
-    /// The pipeline runs once around the whole batch — middlewares
-    /// (transactions, telemetry, exception) wrap the entire group rather
-    /// than each item.
-    /// </summary>
-    /// <param name="commands">The commands to dispatch as a batch. Must contain at least one element.</param>
-    /// <param name="commandType">
-    /// The runtime element type of the batch. Surfaced via
-    /// <see cref="CommandType"/> so middlewares can branch on it the same
-    /// way they would for a single dispatch.
-    /// </param>
-    /// <exception cref="ArgumentNullException">Thrown if <paramref name="commands"/> or <paramref name="commandType"/> is <c>null</c>.</exception>
-    /// <exception cref="ArgumentException">Thrown if <paramref name="commands"/> is empty.</exception>
-    public CommandContext(IReadOnlyList<IDispatchable> commands, Type commandType)
+    // The pipeline runs once around the whole batch, so middlewares (transactions,
+    // telemetry, exceptions) wrap the group rather than each item.
+    internal CommandContext(IReadOnlyList<IDispatchable> commands, Type commandType)
     {
         ArgumentNullException.ThrowIfNull(commands);
         ArgumentNullException.ThrowIfNull(commandType);
-        if (commands.Count == 0)
-        {
-            throw new ArgumentException("Batch must contain at least one command.", nameof(commands));
-        }
 
         BatchCommands = commands;
         CommandType = commandType;
@@ -103,7 +83,19 @@ public sealed class CommandContext : IPipelineContext
     /// <see cref="Pipeline{T}.ExecuteAsync"/> completes; wrapping
     /// middlewares (transaction commit/rollback, retry) can branch on it.
     /// </summary>
+    /// <remarks>
+    /// A middleware that ends the dispatch early sets this slot. A failure of
+    /// any shape is accepted; a success must have the command's result type:
+    /// an <see cref="OperationResult{TValue}"/> of the command's result for a
+    /// result-bearing command, of a read-only list of them for its batch. A
+    /// dispatch that ends with no result, or with a success of the wrong type,
+    /// fails with a 500.
+    /// </remarks>
     public OperationResult? Result { get; set; }
+
+    // Set by DispatchValidationMiddleware before the user middlewares run; the
+    // router dispatches through it.
+    internal CommandRegistration? Registration { get; set; }
 
     /// <inheritdoc/>
     public string OperationName => "Commands." + CommandType.Name;

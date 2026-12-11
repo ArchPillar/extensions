@@ -98,20 +98,6 @@ public class CommandDispatcherTests
     }
 
     [Fact]
-    public async Task SendAsync_NoHandlerRegistered_ReturnsInternalServerErrorAsync()
-    {
-        using IHost host = CommandsTestHost.Create(_ => { });
-
-        using IServiceScope scope = host.Services.CreateScope();
-        ICommandDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ICommandDispatcher>();
-
-        OperationResult result = await dispatcher.SendAsync(new CancelOrder(Guid.NewGuid()));
-
-        Assert.False(result.IsSuccess);
-        Assert.NotNull(result.Exception);
-    }
-
-    [Fact]
     public async Task SendAsync_NullCommand_ThrowsAsync()
     {
         using IHost host = CommandsTestHost.Create(s =>

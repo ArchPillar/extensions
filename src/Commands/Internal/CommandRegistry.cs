@@ -3,8 +3,9 @@ using System.Diagnostics.CodeAnalysis;
 
 namespace ArchPillar.Extensions.Commands.Internal;
 
-// Finds the registration for a command type. When a command type is registered
-// more than once, the last registration wins, as it does for services.
+// Finds the registration, and any batch handler, for a command type. When a
+// command type is registered more than once, the last registration wins, as it
+// does for services.
 internal sealed class CommandRegistry(
     IEnumerable<CommandRegistration> registrations,
     IEnumerable<BatchHandlerRegistration> batchHandlers)
@@ -19,6 +20,11 @@ internal sealed class CommandRegistry(
     {
         registration = _cache.GetOrAdd(commandType, static (type, registry) => registry.FindLast(type), this);
         return registration is not null;
+    }
+
+    public BatchHandlerRegistration? FindBatchHandler(Type commandType)
+    {
+        return BatchHandlers.LastOrDefault(batchHandler => batchHandler.CommandType == commandType);
     }
 
     private CommandRegistration? FindLast(Type commandType)

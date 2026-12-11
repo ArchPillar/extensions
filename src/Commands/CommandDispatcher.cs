@@ -13,19 +13,11 @@ internal sealed class CommandDispatcher : ICommandDispatcher
         _pipeline = pipeline;
     }
 
-    public async Task<OperationResult> SendAsync(ICommand command, CancellationToken cancellationToken = default)
+    public Task<OperationResult> SendAsync(ICommand command, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(command);
 
-        var context = new CommandContext(command);
-        await _pipeline.ExecuteAsync(context, cancellationToken).ConfigureAwait(false);
-
-        return context.Result
-            ?? OperationResult.Failure(
-                OperationStatus.InternalServerError,
-                "internal_error",
-                "Internal Server Error",
-                "Command pipeline produced no result.");
+        return RunAsync(new CommandContext(command), cancellationToken);
     }
 
     public async Task<OperationResult<TResult>> SendAsync<TResult>(
@@ -34,42 +26,18 @@ internal sealed class CommandDispatcher : ICommandDispatcher
     {
         ArgumentNullException.ThrowIfNull(command);
 
-        var context = new CommandContext(command);
-        await _pipeline.ExecuteAsync(context, cancellationToken).ConfigureAwait(false);
-
-        return context.Result switch
-        {
-            OperationResult<TResult> typed => typed,
-            OperationFailure failure => failure,
-            _ => OperationResult.Failure(
-                OperationStatus.InternalServerError,
-                "internal_error",
-                "Internal Server Error",
-                "Command pipeline produced no result."),
-        };
+        OperationResult result = await RunAsync(new CommandContext(command), cancellationToken).ConfigureAwait(false);
+        return result.WithResult<TResult>();
     }
 
-    public async Task<OperationResult> SendBatchAsync<TCommand>(
+    public Task<OperationResult> SendBatchAsync<TCommand>(
         IReadOnlyList<TCommand> commands,
         CancellationToken cancellationToken = default)
         where TCommand : class, ICommand
     {
         ArgumentNullException.ThrowIfNull(commands);
 
-        if (commands.Count == 0)
-        {
-            return OperationResult.NoContent();
-        }
-
-        var context = new CommandContext(CopyBatch(commands), typeof(TCommand));
-        await _pipeline.ExecuteAsync(context, cancellationToken).ConfigureAwait(false);
-
-        return context.Result
-            ?? OperationResult.Failure(
-                OperationStatus.InternalServerError,
-                "internal_error",
-                "Internal Server Error",
-                "Batch pipeline produced no result.");
+        return RunAsync(new CommandContext(CopyBatch(commands), typeof(TCommand)), cancellationToken);
     }
 
     public async Task<OperationResult<IReadOnlyList<TResult>>> SendBatchAsync<TCommand, TResult>(
@@ -79,24 +47,16 @@ internal sealed class CommandDispatcher : ICommandDispatcher
     {
         ArgumentNullException.ThrowIfNull(commands);
 
-        if (commands.Count == 0)
-        {
-            return OperationResult.Ok<IReadOnlyList<TResult>>([]);
-        }
+        OperationResult result = await RunAsync(new CommandContext(CopyBatch(commands), typeof(TCommand)), cancellationToken).ConfigureAwait(false);
+        return result.WithResult<IReadOnlyList<TResult>>();
+    }
 
-        var context = new CommandContext(CopyBatch(commands), typeof(TCommand));
+    // DispatchValidationMiddleware guarantees a result whose success has the
+    // command's result type, so the typed overloads only lift failures.
+    private async Task<OperationResult> RunAsync(CommandContext context, CancellationToken cancellationToken)
+    {
         await _pipeline.ExecuteAsync(context, cancellationToken).ConfigureAwait(false);
-
-        return context.Result switch
-        {
-            OperationResult<IReadOnlyList<TResult>> typed => typed,
-            { IsFailure: true } failure => failure.WithResult<IReadOnlyList<TResult>>(),
-            _ => OperationResult.Failure(
-                OperationStatus.InternalServerError,
-                "internal_error",
-                "Internal Server Error",
-                "Batch pipeline produced an unexpected result shape."),
-        };
+        return context.Result!;
     }
 
     // The one copy of the caller's list: the dispatch runs async, so the

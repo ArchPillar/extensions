@@ -48,6 +48,10 @@ public interface ICommandDispatcher
     /// covers the whole group regardless of how the items are processed.
     /// </para>
     /// <para>
+    /// An empty batch has nothing to run: it returns <c>Ok</c> without
+    /// running your middlewares or any handler.
+    /// </para>
+    /// <para>
     /// When an <see cref="IBatchCommandHandler{TCommand}"/> is registered the
     /// router calls its <c>ValidateAsync</c> over the whole list and, on
     /// success, its <c>HandleBatchAsync</c>. The batch handler owns both
@@ -88,6 +92,10 @@ public interface ICommandDispatcher
     /// covers the whole group regardless of how the items are processed.
     /// </para>
     /// <para>
+    /// An empty batch has nothing to run: it returns <c>Ok</c> with an empty
+    /// list, without running your middlewares or any handler.
+    /// </para>
+    /// <para>
     /// When an <see cref="IBatchCommandHandler{TCommand, TResult}"/> is
     /// registered the router calls its <c>ValidateAsync</c> over the whole
     /// list and, on success, its <c>HandleBatchAsync</c>. The batch handler
@@ -99,7 +107,7 @@ public interface ICommandDispatcher
     /// <see cref="ICommandHandler{TCommand, TResult}"/> for each item —
     /// validation, then handler — before moving on. The loop bails on the
     /// first validation or handler failure and surfaces that failure
-    /// verbatim. On full success the dispatcher composes the per-command
+    /// verbatim. On full success the router composes the per-command
     /// payloads into the returned <see cref="OperationResult{TValue}"/>.
     /// </para>
     /// </remarks>

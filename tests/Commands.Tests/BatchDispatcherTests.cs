@@ -338,7 +338,7 @@ public class BatchDispatcherTests
     }
 
     [Fact]
-    public async Task SendBatchAsync_EmptyBatch_ReturnsSuccessAsync()
+    public async Task SendBatchAsync_EmptyBatch_ReturnsOkAsync()
     {
         using IHost host = CommandsTestHost.Create(s =>
         {
@@ -350,6 +350,6 @@ public class BatchDispatcherTests
 
         OperationResult result = await dispatcher.SendBatchAsync(Array.Empty<AddItem>());
 
-        Assert.True(result.IsSuccess);
+        Assert.Equal(OperationStatus.Ok, result.Status);
     }
 }

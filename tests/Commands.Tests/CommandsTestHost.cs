@@ -25,4 +25,11 @@ internal static class CommandsTestHost
 
         return builder.Build();
     }
+
+    // One dispatch in its own scope, the way a request or a message handler runs.
+    public static async Task<TResult> DispatchAsync<TResult>(this IHost host, Func<ICommandDispatcher, Task<TResult>> send)
+    {
+        await using AsyncServiceScope scope = host.Services.CreateAsyncScope();
+        return await send(scope.ServiceProvider.GetRequiredService<ICommandDispatcher>());
+    }
 }

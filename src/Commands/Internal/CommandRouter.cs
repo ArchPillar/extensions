@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using ArchPillar.Extensions.Commands.Validation;
 using ArchPillar.Extensions.Operations;
 using ArchPillar.Extensions.Pipelines;
@@ -8,16 +9,14 @@ namespace ArchPillar.Extensions.Commands.Internal;
 // through their registration. Validation runs here, inside the user's
 // middlewares (typically a transaction), so validation reads and the handler's
 // writes see the same data.
-internal sealed class CommandRouter(CommandRegistry registry, IServiceProvider services) : IPipelineHandler<CommandContext>
+internal sealed class CommandRouter(IServiceProvider services) : IPipelineHandler<CommandContext>
 {
     public async Task HandleAsync(CommandContext context, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(context);
 
-        if (!registry.TryGet(context.CommandType, out CommandRegistration? registration))
-        {
-            throw new InvalidOperationException($"No command handler registered for {context.CommandType.FullName}.");
-        }
+        CommandRegistration registration = context.Registration
+            ?? throw new UnreachableException("DispatchValidationMiddleware sets the registration before the router runs.");
 
         context.Result = context.BatchCommands is { } commands
             ? await SendBatchAsync(registration, commands, context.Validation, cancellationToken).ConfigureAwait(false)

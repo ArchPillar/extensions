@@ -41,7 +41,7 @@ public class ServiceCollectionExtensionsTests
     [Fact]
     public async Task AddCommands_MiddlewareRegisteredBefore_RunsInsideTheSpanAsync()
     {
-        using ActivityListener listener = ListenToCommands(_ => { });
+        using ActivityListener listener = CommandSpans.Listen(_ => { });
         var log = new CompositionLog();
         HostApplicationBuilder builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
         builder.Services.AddSingleton(log);
@@ -60,7 +60,7 @@ public class ServiceCollectionExtensionsTests
     public async Task AddCommands_CalledTwice_StartsOneSpanPerDispatchAsync()
     {
         var spans = 0;
-        using ActivityListener listener = ListenToCommands(activity =>
+        using ActivityListener listener = CommandSpans.Listen(activity =>
         {
             if (activity.DisplayName == "Commands.CompositionProbe")
             {
@@ -97,18 +97,6 @@ public class ServiceCollectionExtensionsTests
         Assert.Equal(2, log.Markers.Count);
         Assert.Same(scope.ServiceProvider.GetRequiredService<ScopeMarker>(), log.Markers[0]);
         Assert.Same(log.Markers[0], log.Markers[1]);
-    }
-
-    private static ActivityListener ListenToCommands(Action<Activity> stopped)
-    {
-        var listener = new ActivityListener
-        {
-            ShouldListenTo = source => source.Name == CommandActivitySource.Name,
-            Sample = static (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
-            ActivityStopped = stopped,
-        };
-        ActivitySource.AddActivityListener(listener);
-        return listener;
     }
 
     // Uniquely named so spans from other test classes never match.
