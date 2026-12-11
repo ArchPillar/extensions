@@ -384,8 +384,9 @@ loop calling `SendAsync` in your endpoint is just as clear.
 ## Validate handler registrations at startup
 
 Off by default to keep development cycles fast. Turn it on once your service
-has more than a handful of commands so a missing registration surfaces at
-startup rather than on the first dispatch:
+has more than a handful of commands, so a registration that cannot work — a
+handler with a missing dependency, or a batch handler without its command
+handler — surfaces at startup rather than on the first dispatch:
 
 ```csharp
 WebApplication app = builder.Build();
@@ -398,9 +399,9 @@ handler it requires, then creates a scope and resolves every registered
 command handler and batch handler from DI. If they all resolve, the call
 returns and the host continues to start.
 
-Without the check, a command with no handler fails at dispatch with a 500
-whose problem type is `command_handler_missing`, before any of your
-middlewares run.
+The check sees only what you registered. A command type with no registration
+at all still fails at dispatch, with a 500 whose problem type is
+`command_handler_missing`, before any of your middlewares run.
 
 ## Subscribe to telemetry from one source
 

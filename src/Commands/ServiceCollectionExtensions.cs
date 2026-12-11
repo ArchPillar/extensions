@@ -187,10 +187,13 @@ public static class ServiceCollectionExtensions
     /// message.
     /// </summary>
     /// <remarks>
-    /// Call this once after building the service provider when you want
-    /// missing-handler errors to surface up front rather than at first
-    /// dispatch. Off by default — host startup stays proportional to commands
-    /// actually invoked.
+    /// Call this once after building the service provider when you want a
+    /// registered handler that cannot be constructed, or a batch handler
+    /// without its command handler, to surface up front rather than at first
+    /// dispatch. It sees only what was registered: a command type with no
+    /// registration still fails at dispatch, with problem type
+    /// <c>command_handler_missing</c>. Off by default — host startup stays
+    /// proportional to commands actually invoked.
     /// </remarks>
     /// <param name="services">A service provider built from the configured collection.</param>
     /// <returns>The service provider, for chaining.</returns>

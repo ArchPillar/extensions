@@ -211,7 +211,7 @@ Every dispatch becomes an `Activity` named `Commands.<CommandTypeName>` with a `
 
 ## 9. Validate handlers at startup (optional)
 
-Off by default to keep startup fast. Turn it on when you want missing-handler errors to surface up front rather than at first dispatch:
+Off by default to keep startup fast. Turn it on when you want a registered handler that can't be constructed (a missing dependency), or a batch handler without its command handler, to surface up front rather than at first dispatch:
 
 ```csharp
 using var host = builder.Build();
@@ -219,4 +219,4 @@ host.Services.ValidateCommandRegistrations();   // throws on the first handler t
 await host.RunAsync();
 ```
 
-The extension fails when a batch handler is registered without its command handler, then creates a scope and resolves every registered command handler and batch handler from DI, throwing `InvalidOperationException` with the offending command type's full name on the first failure. If every handler resolves cleanly, the call returns and the host continues to start.
+The extension fails when a batch handler is registered without its command handler, then creates a scope and resolves every registered command handler and batch handler from DI, throwing `InvalidOperationException` with the offending command type's full name on the first failure. If every handler resolves cleanly, the call returns and the host continues to start. It checks only what you registered: a command you never registered still fails at dispatch, with `command_handler_missing`.

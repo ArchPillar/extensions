@@ -286,8 +286,10 @@ problem type, so it reads differently from a handler failure:
 | `command_result_missing` | A middleware returned without calling `next` and without setting `CommandContext.Result`. |
 | `command_result_type_mismatch` | A middleware set `CommandContext.Result` to a success of the wrong type. |
 
-[Startup validation](#startup-validation) catches missing handlers before the
-first dispatch.
+[Startup validation](#startup-validation) catches a registered handler that
+cannot be constructed, or a batch handler without its command handler, before
+the first dispatch. A command type that was never registered is invisible to it
+and surfaces only at dispatch, as `command_handler_missing`.
 
 ## Batch handling
 
@@ -459,12 +461,14 @@ type.
 
 ### Startup validation
 
-By default a missing or unresolvable handler surfaces on first dispatch. To
-surface it at startup instead, call `ValidateCommandRegistrations()` on the built
-provider. It fails when a batch handler is registered without its command
-handler, then creates a scope and resolves every registered command handler and
-batch handler, throwing `InvalidOperationException` naming the first command
-whose handler cannot be constructed.
+By default a registered handler that cannot be constructed surfaces on first
+dispatch. To surface it at startup instead, call `ValidateCommandRegistrations()`
+on the built provider. It fails when a batch handler is registered without its
+command handler, then creates a scope and resolves every registered command
+handler and batch handler, throwing `InvalidOperationException` naming the first
+command whose handler cannot be constructed. It checks only what you registered:
+a command type you never registered still fails at dispatch, with
+`command_handler_missing`.
 
 ```csharp
 WebApplication app = builder.Build();

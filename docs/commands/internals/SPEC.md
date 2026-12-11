@@ -231,7 +231,7 @@ Calling Pipelines' `AddPipeline<CommandContext, …>()` after `AddCommands()` re
   | `command_result_missing` | A middleware returned without calling `next` and without setting `context.Result`. |
   | `command_result_type_mismatch` | A middleware set `context.Result` to a success of the wrong type. |
 
-- Opt into `ValidateCommandRegistrations()` to surface missing handlers and dependencies at startup instead of at dispatch.
+- Opt into `ValidateCommandRegistrations()` to surface unresolvable handler dependencies and batch-only registrations at startup instead of at dispatch. It sees only what was registered: a command type with no registration surfaces only at dispatch, as `command_handler_missing`.
 
 ## What this library deliberately does not do
 
