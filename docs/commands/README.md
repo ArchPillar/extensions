@@ -92,6 +92,7 @@ return Results.Json(result.Problem, statusCode: (int)result.Status);
 | [Telemetry](features.md#telemetry) | An `Activity` per dispatch on the Commands-owned `ActivitySource`; zero-allocation when unsubscribed. |
 | [Cancellation](features.md#cancellation) | `CancellationToken` flows through every middleware and handler; cancellation propagates unchanged. |
 | [DI registration](features.md#di-registration) | `AddCommands()` + explicit `AddCommandHandler<...>()`; built-in middlewares always first, handlers looked up on first dispatch, optional startup validation. |
+| [Testing](features.md#testing) | The `Commands.Testing` add-on: a real test host, one dispatch per scope, and a recorder for command activities. |
 
 ## Documentation
 

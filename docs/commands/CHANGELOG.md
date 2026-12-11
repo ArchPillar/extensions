@@ -7,6 +7,16 @@ shifts that the type signatures alone don't reveal.
 
 ## Unreleased
 
+### Added
+
+- **`ArchPillar.Extensions.Commands.Testing`**, an add-on for your tests:
+  `CommandTestHost.Create` (a real host with `AddCommands()` and scope
+  validation), the `IServiceProvider.DispatchAsync` extension (one
+  dispatch per scope), and `CommandActivityRecorder` (command activities,
+  filtered by command type). Depends on `Microsoft.Extensions.Hosting`.
+- **`CommandActivitySource.CommandTypeTag`** (`"command.type"`), the tag
+  every dispatch's activity carries with the command's full type name.
+
 ### Breaking changes
 
 - **A command type must be exactly one command.** `AddCommandHandler`

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using ArchPillar.Extensions.Commands.Internal;
+using ArchPillar.Extensions.Commands.Testing;
 using ArchPillar.Extensions.Commands.Validation;
 using ArchPillar.Extensions.Operations;
 using ArchPillar.Extensions.Pipelines;
@@ -13,7 +14,7 @@ public class ServiceCollectionExtensionsTests
     [Fact]
     public void AddCommands_RegistersDispatcher_AndPipeline()
     {
-        using IHost host = CommandsTestHost.Create(services => services.AddCommandHandler<CancelOrder, TestCancelOrderHandler>());
+        using IHost host = CommandTestHost.Create(services => services.AddCommandHandler<CancelOrder, TestCancelOrderHandler>());
 
         using IServiceScope scope = host.Services.CreateScope();
         Assert.NotNull(scope.ServiceProvider.GetService<ICommandDispatcher>());
@@ -41,7 +42,7 @@ public class ServiceCollectionExtensionsTests
     [Fact]
     public async Task AddCommands_MiddlewareRegisteredBefore_RunsInsideTheSpanAsync()
     {
-        using ActivityListener listener = CommandSpans.Listen(_ => { });
+        using var recorder = new CommandActivityRecorder();
         var log = new CompositionLog();
         HostApplicationBuilder builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
         builder.Services.AddSingleton(log);
@@ -59,31 +60,23 @@ public class ServiceCollectionExtensionsTests
     [Fact]
     public async Task AddCommands_CalledTwice_StartsOneSpanPerDispatchAsync()
     {
-        var spans = 0;
-        using ActivityListener listener = CommandSpans.Listen(activity =>
-        {
-            if (activity.DisplayName == "Commands.CompositionProbe")
-            {
-                Interlocked.Increment(ref spans);
-            }
-        });
-        using IHost host = CommandsTestHost.Create(services =>
+        using var recorder = new CommandActivityRecorder();
+        using IHost host = CommandTestHost.Create(services =>
         {
             services.AddCommands();
             services.AddCommandHandler<CompositionProbe, CompositionProbeHandler>();
         });
 
-        await using AsyncServiceScope scope = host.Services.CreateAsyncScope();
-        await scope.ServiceProvider.GetRequiredService<ICommandDispatcher>().SendAsync(new CompositionProbe());
+        await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new CompositionProbe()));
 
-        Assert.Equal(1, spans);
+        Assert.Single(recorder.For<CompositionProbe>());
     }
 
     [Fact]
     public async Task AddCommands_ScopedUserMiddleware_ResolvesFromTheDispatchScopeAsync()
     {
         var log = new CompositionLog();
-        using IHost host = CommandsTestHost.Create(services =>
+        using IHost host = CommandTestHost.Create(services =>
         {
             services.AddSingleton(log);
             services.AddScoped<ScopeMarker>();
@@ -99,7 +92,16 @@ public class ServiceCollectionExtensionsTests
         Assert.Same(log.Markers[0], log.Markers[1]);
     }
 
-    // Uniquely named so spans from other test classes never match.
+    // Without the Development environment, so ValidateOnBuild does not reject a
+    // broken dependency before ValidateCommandRegistrations gets to report it.
+    private static IHost BuildUnvalidatedHost(Action<IServiceCollection> configure)
+    {
+        HostApplicationBuilder builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
+        builder.Services.AddCommands();
+        configure(builder.Services);
+        return builder.Build();
+    }
+
     private sealed record CompositionProbe : ICommand;
 
     private sealed class CompositionProbeHandler : CommandHandlerBase<CompositionProbe>
@@ -159,7 +161,7 @@ public class ServiceCollectionExtensionsTests
     [Fact]
     public void ValidateCommandRegistrations_NoHandlers_Passes()
     {
-        using IHost host = CommandsTestHost.Create(_ => { });
+        using IHost host = CommandTestHost.Create(_ => { });
 
         // No handlers — nothing to validate, but the call should succeed.
         host.Services.ValidateCommandRegistrations();
@@ -168,7 +170,7 @@ public class ServiceCollectionExtensionsTests
     [Fact]
     public void ValidateCommandRegistrations_BatchHandlerWithoutCommandHandler_Throws()
     {
-        using IHost host = CommandsTestHost.Create(services => services.AddBatchCommandHandler<CompositionProbe, CompositionProbeBatchHandler>());
+        using IHost host = CommandTestHost.Create(services => services.AddBatchCommandHandler<CompositionProbe, CompositionProbeBatchHandler>());
 
         InvalidOperationException exception = Assert.Throws<InvalidOperationException>(() => host.Services.ValidateCommandRegistrations());
 
@@ -179,13 +181,11 @@ public class ServiceCollectionExtensionsTests
     [Fact]
     public void ValidateCommandRegistrations_BatchHandlerWithBrokenDependency_Throws()
     {
-        using IHost host = CommandsTestHost.Create(
-            services =>
-            {
-                services.AddCommandHandler<CompositionProbe, CompositionProbeHandler>();
-                services.AddBatchCommandHandler<CompositionProbe, BrokenBatchHandler>();
-            },
-            validateOnBuild: false);
+        using IHost host = BuildUnvalidatedHost(services =>
+        {
+            services.AddCommandHandler<CompositionProbe, CompositionProbeHandler>();
+            services.AddBatchCommandHandler<CompositionProbe, BrokenBatchHandler>();
+        });
 
         InvalidOperationException exception = Assert.Throws<InvalidOperationException>(() => host.Services.ValidateCommandRegistrations());
 
@@ -196,9 +196,7 @@ public class ServiceCollectionExtensionsTests
     [Fact]
     public void ValidateCommandRegistrations_HandlerWithBrokenDependency_Throws()
     {
-        using IHost host = CommandsTestHost.Create(
-            services => services.AddCommandHandler<CompositionProbe, BrokenHandler>(),
-            validateOnBuild: false);
+        using IHost host = BuildUnvalidatedHost(services => services.AddCommandHandler<CompositionProbe, BrokenHandler>());
 
         InvalidOperationException exception = Assert.Throws<InvalidOperationException>(() => host.Services.ValidateCommandRegistrations());
 
@@ -209,7 +207,7 @@ public class ServiceCollectionExtensionsTests
     [Fact]
     public void ValidateCommandRegistrations_AllResolvable_ReturnsTheProvider()
     {
-        using IHost host = CommandsTestHost.Create(services =>
+        using IHost host = CommandTestHost.Create(services =>
         {
             services.AddCommandHandler<CompositionProbe, CompositionProbeHandler>();
             services.AddBatchCommandHandler<CompositionProbe, CompositionProbeBatchHandler>();
@@ -304,7 +302,7 @@ public class ServiceCollectionExtensionsTests
     [Fact]
     public void Registry_TryGet_FindsOnlyRegisteredCommands()
     {
-        using IHost host = CommandsTestHost.Create(services => services.AddCommandHandler<CancelOrder, TestCancelOrderHandler>());
+        using IHost host = CommandTestHost.Create(services => services.AddCommandHandler<CancelOrder, TestCancelOrderHandler>());
 
         CommandRegistry registry = host.Services.GetRequiredService<CommandRegistry>();
 

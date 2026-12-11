@@ -26,6 +26,7 @@ ambitions, and a hard line about runtime reflection.
 - **`CommandHandlerBase<TCommand>`** / **`CommandHandlerBase<TCommand, TResult>`** — optional base classes with status factories (`Ok`, `NotFound`, `Conflict`, …) and assert helpers (`EnsureFound`, `Ensure`, `EnsureAuthorized`).
 - **`ICommandDispatcher`** — `SendAsync` and `SendBatchAsync`, always returning an `OperationResult`.
 - **Built-in middlewares** — telemetry, exceptions, and dispatch validation, which ends a dispatch with no handler or an empty batch before your middlewares run. They always run first. Validation is part of the terminal so user middlewares (transactions, locks, retry) wrap both validation and the handler. Wired by `AddCommands()`.
+- **Testing** — the `ArchPillar.Extensions.Commands.Testing` add-on gives your tests a real host, one dispatch per scope, and a recorder for command activities.
 
 ## Quick start
 

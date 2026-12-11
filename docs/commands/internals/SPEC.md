@@ -213,7 +213,17 @@ Calling Pipelines' `AddPipeline<CommandContext, …>()` after `AddCommands()` re
 
 ## Telemetry
 
-`CommandActivitySource.Name = "ArchPillar.Extensions.Commands"`. Activities are started by `CommandActivityMiddleware` on the Commands-owned `ActivitySource` so subscribers can opt in to command dispatches without also receiving every other pipeline's activities. The activity always carries `command.type` and, in batch dispatches, `command.batch.size`. Failures are recorded back onto the activity: when the inner `ExceptionMiddleware` absorbs a throw, dispatch validation ends the dispatch, or the router writes a failure result, the activity middleware reads `context.Result` after the inner chain returns and marks the activity as `Error` with the failure detail (plus a `command.status` tag). A command dispatched from inside a handler gets its own activity, a child of the outer one. When no listener is attached the middleware is a zero-allocation pass-through.
+`CommandActivitySource.Name = "ArchPillar.Extensions.Commands"`. Activities are started by `CommandActivityMiddleware` on the Commands-owned `ActivitySource` so subscribers can opt in to command dispatches without also receiving every other pipeline's activities. The activity always carries `command.type` (the command's full type name; the tag name is the public constant `CommandActivitySource.CommandTypeTag`) and, in batch dispatches, `command.batch.size`. Failures are recorded back onto the activity: when the inner `ExceptionMiddleware` absorbs a throw, dispatch validation ends the dispatch, or the router writes a failure result, the activity middleware reads `context.Result` after the inner chain returns and marks the activity as `Error` with the failure detail (plus a `command.status` tag). A command dispatched from inside a handler gets its own activity, a child of the outer one. When no listener is attached the middleware is a zero-allocation pass-through.
+
+## Testing
+
+`ArchPillar.Extensions.Commands.Testing` is an add-on for consumers' tests, with no test-framework dependency and a runtime dependency on `Microsoft.Extensions.Hosting`:
+
+- `CommandTestHost.Create(Action<IServiceCollection>)` builds an `IHost` with `AddCommands()`, the caller's registrations, and the Development environment's scope validation (`ValidateScopes`, `ValidateOnBuild`).
+- `IServiceProvider.DispatchAsync(Func<ICommandDispatcher, Task<TResult>>)` runs one dispatch in a fresh async scope.
+- `CommandActivityRecorder` listens to `CommandActivitySource.Name` while it is alive; `For<TCommand>()` filters the stopped activities by the `CommandTypeTag` tag, so it is safe under parallel tests and tells apart same-named commands in different classes.
+
+The library's own tests use the package, so it is exercised on every build.
 
 ## Cancellation
 

@@ -134,7 +134,7 @@ public sealed class CommandContext : IPipelineContext
     public void EnrichActivity(Activity activity)
     {
         ArgumentNullException.ThrowIfNull(activity);
-        activity.SetTag("command.type", CommandType.FullName);
+        activity.SetTag(CommandActivitySource.CommandTypeTag, CommandType.FullName);
         if (BatchCommands is not null)
         {
             activity.SetTag("command.batch.size", BatchCommands.Count);

@@ -1,3 +1,4 @@
+using ArchPillar.Extensions.Commands.Testing;
 using ArchPillar.Extensions.Commands.Validation;
 using ArchPillar.Extensions.Operations;
 using Microsoft.Extensions.Hosting;
@@ -31,9 +32,9 @@ public class CommandHandlerBaseTests
     [InlineData(Outcome.EnsureNoConflictFails, OperationStatus.Conflict)]
     public async Task SendAsync_HandlerUsesABaseHelper_ReturnsItsStatusAsync(Outcome outcome, OperationStatus expected)
     {
-        using IHost host = CommandsTestHost.Create(services => services.AddCommandHandler<Respond, RespondHandler>());
+        using IHost host = CommandTestHost.Create(services => services.AddCommandHandler<Respond, RespondHandler>());
 
-        OperationResult result = await host.DispatchAsync(dispatcher => dispatcher.SendAsync(new Respond(outcome)));
+        OperationResult result = await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new Respond(outcome)));
 
         Assert.Equal(expected, result.Status);
     }
@@ -50,9 +51,9 @@ public class CommandHandlerBaseTests
     [InlineData(Outcome.EnsureNoConflictFails, OperationStatus.Conflict)]
     public async Task SendAsyncOfTResult_HandlerUsesABaseHelper_ReturnsItsStatusAsync(Outcome outcome, OperationStatus expected)
     {
-        using IHost host = CommandsTestHost.Create(services => services.AddCommandHandler<RespondWithNumber, int, RespondWithNumberHandler>());
+        using IHost host = CommandTestHost.Create(services => services.AddCommandHandler<RespondWithNumber, int, RespondWithNumberHandler>());
 
-        OperationResult<int> result = await host.DispatchAsync(dispatcher => dispatcher.SendAsync(new RespondWithNumber(outcome)));
+        OperationResult<int> result = await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new RespondWithNumber(outcome)));
 
         Assert.Equal(expected, result.Status);
     }

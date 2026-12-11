@@ -1,3 +1,4 @@
+using ArchPillar.Extensions.Commands.Testing;
 using ArchPillar.Extensions.Operations;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -9,7 +10,7 @@ public class CommandDispatcherTests
     [Fact]
     public async Task SendAsync_ResultBearingCommand_ReturnsCreatedAsync()
     {
-        using IHost host = CommandsTestHost.Create(s =>
+        using IHost host = CommandTestHost.Create(s =>
         {
             s.AddCommandHandler<CreateOrder, Guid, TestCreateOrderHandler>();
         });
@@ -27,7 +28,7 @@ public class CommandDispatcherTests
     [Fact]
     public async Task SendAsync_NoResultCommand_ReturnsNoContentAsync()
     {
-        using IHost host = CommandsTestHost.Create(s =>
+        using IHost host = CommandTestHost.Create(s =>
         {
             s.AddCommandHandler<CancelOrder, TestCancelOrderHandler>();
         });
@@ -44,7 +45,7 @@ public class CommandDispatcherTests
     [Fact]
     public async Task SendAsync_ValidationFails_ReturnsBadRequestAsync()
     {
-        using IHost host = CommandsTestHost.Create(s =>
+        using IHost host = CommandTestHost.Create(s =>
         {
             s.AddCommandHandler<CreateOrder, Guid, TestCreateOrderHandler>();
         });
@@ -64,7 +65,7 @@ public class CommandDispatcherTests
     [Fact]
     public async Task SendAsync_HandlerThrows_ReturnsInternalServerErrorAsync()
     {
-        using IHost host = CommandsTestHost.Create(s =>
+        using IHost host = CommandTestHost.Create(s =>
         {
             s.AddCommandHandler<AlwaysThrow, AlwaysThrowHandler>();
         });
@@ -83,7 +84,7 @@ public class CommandDispatcherTests
     [Fact]
     public async Task SendAsync_HandlerThrowsOperationException_UnwrapsResultAsync()
     {
-        using IHost host = CommandsTestHost.Create(s =>
+        using IHost host = CommandTestHost.Create(s =>
         {
             s.AddCommandHandler<CancelOrder, ThrowingCancelHandler>();
         });
@@ -100,7 +101,7 @@ public class CommandDispatcherTests
     [Fact]
     public async Task SendAsync_NullCommand_ThrowsAsync()
     {
-        using IHost host = CommandsTestHost.Create(s =>
+        using IHost host = CommandTestHost.Create(s =>
         {
             s.AddCommandHandler<CancelOrder, TestCancelOrderHandler>();
         });
@@ -115,7 +116,7 @@ public class CommandDispatcherTests
     public async Task SendAsync_TransientHandler_ValidatesAndHandlesWithOneInstanceAsync()
     {
         var log = new InstanceLog();
-        using IHost host = CommandsTestHost.Create(s =>
+        using IHost host = CommandTestHost.Create(s =>
         {
             s.AddSingleton(log);
             s.AddCommandHandler<CancelOrder, InstanceRecordingHandler>(ServiceLifetime.Transient);
@@ -132,7 +133,7 @@ public class CommandDispatcherTests
     [Fact]
     public async Task SendAsync_HandlerRegisteredTwice_LastRegistrationWinsAsync()
     {
-        using IHost host = CommandsTestHost.Create(s =>
+        using IHost host = CommandTestHost.Create(s =>
         {
             s.AddCommandHandler<CancelOrder, TestCancelOrderHandler>();
             s.AddCommandHandler<CancelOrder, AcceptingCancelHandler>();
@@ -189,9 +190,9 @@ public class CommandDispatcherTests
     [Fact]
     public async Task SendAsync_HandlerWithoutValidateAsync_HandlesTheCommandAsync()
     {
-        using IHost host = CommandsTestHost.Create(services => services.AddCommandHandler<Touch, TouchHandler>());
+        using IHost host = CommandTestHost.Create(services => services.AddCommandHandler<Touch, TouchHandler>());
 
-        OperationResult result = await host.DispatchAsync(dispatcher => dispatcher.SendAsync(new Touch()));
+        OperationResult result = await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new Touch()));
 
         Assert.Equal(OperationStatus.NoContent, result.Status);
     }
@@ -199,9 +200,9 @@ public class CommandDispatcherTests
     [Fact]
     public async Task SendAsyncOfTResult_HandlerWithoutValidateAsync_HandlesTheCommandAsync()
     {
-        using IHost host = CommandsTestHost.Create(services => services.AddCommandHandler<CountItems, int, CountItemsHandler>());
+        using IHost host = CommandTestHost.Create(services => services.AddCommandHandler<CountItems, int, CountItemsHandler>());
 
-        OperationResult<int> result = await host.DispatchAsync(dispatcher => dispatcher.SendAsync(new CountItems()));
+        OperationResult<int> result = await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new CountItems()));
 
         Assert.Equal(7, result.Value);
     }

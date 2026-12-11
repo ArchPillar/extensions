@@ -19,6 +19,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Commands\ArchPillar.Extensions.Commands.csproj" />
+    <ProjectReference Include="..\..\src\Commands.Testing\ArchPillar.Extensions.Commands.Testing.csproj" />
     <ProjectReference Include="..\..\src\Primitives\ArchPillar.Extensions.Primitives.csproj" />
     <ProjectReference Include="..\..\src\Pipelines\ArchPillar.Extensions.Pipelines.csproj" />
   </ItemGroup>

@@ -103,6 +103,9 @@
   <Folder Name="/src/Commands/">
     <Project Path="src/Commands/ArchPillar.Extensions.Commands.csproj" />
   </Folder>
+  <Folder Name="/src/Commands.Testing/">
+    <Project Path="src/Commands.Testing/ArchPillar.Extensions.Commands.Testing.csproj" />
+  </Folder>
   <Folder Name="/src/Primitives.EntityFrameworkCore/">
     <Project Path="src/Primitives.EntityFrameworkCore/ArchPillar.Extensions.Primitives.EntityFrameworkCore.csproj" />
   </Folder>

@@ -1,3 +1,4 @@
+using ArchPillar.Extensions.Commands.Testing;
 using ArchPillar.Extensions.Commands.Validation;
 using ArchPillar.Extensions.Operations;
 using Microsoft.Extensions.Hosting;
@@ -9,9 +10,9 @@ public class ExceptionMiddlewareTests
     [Fact]
     public async Task SendAsyncOfTResult_HandlerThrowsOperationExceptionWithOtherTypedResult_ReturnsThatFailureAsync()
     {
-        using IHost host = CommandsTestHost.Create(services => services.AddCommandHandler<RenameThing, Guid, RenameThingHandler>());
+        using IHost host = CommandTestHost.Create(services => services.AddCommandHandler<RenameThing, Guid, RenameThingHandler>());
 
-        OperationResult<Guid> result = await host.DispatchAsync(dispatcher => dispatcher.SendAsync(new RenameThing()));
+        OperationResult<Guid> result = await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new RenameThing()));
 
         Assert.Equal(OperationStatus.NotFound, result.Status);
         Assert.Equal(RenameThingHandler.Detail, result.Problem?.Detail);
@@ -20,9 +21,9 @@ public class ExceptionMiddlewareTests
     [Fact]
     public async Task SendAsync_OperationExceptionWithSuccessResult_IsAnUnhandledExceptionAsync()
     {
-        using IHost host = CommandsTestHost.Create(services => services.AddCommandHandler<ThrowSuccess, ThrowSuccessHandler>());
+        using IHost host = CommandTestHost.Create(services => services.AddCommandHandler<ThrowSuccess, ThrowSuccessHandler>());
 
-        OperationResult result = await host.DispatchAsync(dispatcher => dispatcher.SendAsync(new ThrowSuccess()));
+        OperationResult result = await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new ThrowSuccess()));
 
         Assert.Equal(OperationStatus.InternalServerError, result.Status);
         Assert.IsType<OperationException>(result.Exception);
@@ -31,9 +32,9 @@ public class ExceptionMiddlewareTests
     [Fact]
     public async Task SendAsync_HandlerThrowsOperationCanceled_PropagatesAsync()
     {
-        using IHost host = CommandsTestHost.Create(services => services.AddCommandHandler<Cancelled, CancelledHandler>());
+        using IHost host = CommandTestHost.Create(services => services.AddCommandHandler<Cancelled, CancelledHandler>());
 
-        await Assert.ThrowsAsync<OperationCanceledException>(() => host.DispatchAsync(dispatcher => dispatcher.SendAsync(new Cancelled())));
+        await Assert.ThrowsAsync<OperationCanceledException>(() => host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new Cancelled())));
     }
 
     private sealed record RenameThing : ICommand<Guid>;

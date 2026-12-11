@@ -483,3 +483,44 @@ await app.RunAsync();
 
 Leave it off for fast development cycles; turn it on once a service has more than a
 handful of commands.
+
+## Testing
+
+The `ArchPillar.Extensions.Commands.Testing` add-on runs your handlers and
+middlewares the way production does: on a real host, through the real pipeline,
+one dispatch per scope. It works with any test framework, and depends on
+`Microsoft.Extensions.Hosting`.
+
+```csharp
+using ArchPillar.Extensions.Commands.Testing;
+
+using IHost host = CommandTestHost.Create(services =>
+{
+    services.AddCommandHandler<CreateOrder, Guid, CreateOrderHandler>();
+    services.AddPipelineMiddleware<CommandContext, FailureLoggingMiddleware>();
+});
+
+OperationResult<Guid> result = await host.Services.DispatchAsync(
+    dispatcher => dispatcher.SendAsync(new CreateOrder("alice", 3)));
+```
+
+- `CommandTestHost.Create` calls `AddCommands()`, then your registrations, and
+  builds with the scope validation the Development environment turns on: a
+  singleton that captures a scoped service fails when the host is built.
+- `DispatchAsync` extends `IServiceProvider`, so it works on a test host's
+  `Services` and on `WebApplicationFactory.Services` alike. Each call runs in a
+  fresh scope.
+- `CommandActivityRecorder` records the command activities that stop while it
+  is alive. `For<TCommand>()` returns those of one command type, matched by the
+  full type name in the `CommandActivitySource.CommandTypeTag` tag, so tests
+  running in parallel, or a same-named command in another class, don't
+  interfere.
+
+```csharp
+using var recorder = new CommandActivityRecorder();
+
+await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new CreateOrder("", 0)));
+
+Activity activity = Assert.Single(recorder.For<CreateOrder>());
+Assert.Equal(ActivityStatusCode.Error, activity.Status);
+```

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using ArchPillar.Extensions.Commands.Testing;
 using ArchPillar.Extensions.Commands.Validation;
 using ArchPillar.Extensions.Operations;
 using ArchPillar.Extensions.Pipelines;
@@ -12,9 +13,9 @@ public class DispatchValidationMiddlewareTests
     [Fact]
     public async Task SendAsync_NoHandlerRegistered_ReturnsHandlerMissingAsync()
     {
-        using IHost host = CommandsTestHost.Create(_ => { });
+        using IHost host = CommandTestHost.Create(_ => { });
 
-        OperationResult result = await host.DispatchAsync(dispatcher => dispatcher.SendAsync(new Unregistered()));
+        OperationResult result = await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new Unregistered()));
 
         Assert.Equal(OperationStatus.InternalServerError, result.Status);
         Assert.Equal("command_handler_missing", result.Problem?.Type);
@@ -25,13 +26,13 @@ public class DispatchValidationMiddlewareTests
     public async Task SendAsync_NoHandlerRegistered_SkipsUserMiddlewaresAsync()
     {
         var log = new DispatchLog();
-        using IHost host = CommandsTestHost.Create(services =>
+        using IHost host = CommandTestHost.Create(services =>
         {
             services.AddSingleton(log);
             services.AddPipelineMiddleware<CommandContext, CountingMiddleware>();
         });
 
-        await host.DispatchAsync(dispatcher => dispatcher.SendAsync(new Unregistered()));
+        await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new Unregistered()));
 
         Assert.Equal(0, log.MiddlewareCalls);
     }
@@ -39,19 +40,12 @@ public class DispatchValidationMiddlewareTests
     [Fact]
     public async Task SendAsync_NoHandlerRegistered_IsRecordedOnTheSpanAsync()
     {
-        var spans = new List<Activity>();
-        using ActivityListener listener = CommandSpans.Listen(activity =>
-        {
-            if (activity.DisplayName == "Commands.Unregistered")
-            {
-                spans.Add(activity);
-            }
-        });
-        using IHost host = CommandsTestHost.Create(_ => { });
+        using var recorder = new CommandActivityRecorder();
+        using IHost host = CommandTestHost.Create(_ => { });
 
-        await host.DispatchAsync(dispatcher => dispatcher.SendAsync(new Unregistered()));
+        await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new Unregistered()));
 
-        Activity span = Assert.Single(spans);
+        Activity span = Assert.Single(recorder.For<Unregistered>());
         Assert.Equal(ActivityStatusCode.Error, span.Status);
         Assert.Equal(500, span.GetTagItem("command.status"));
         Assert.Contains("Register one with AddCommandHandler", span.StatusDescription);
@@ -60,13 +54,13 @@ public class DispatchValidationMiddlewareTests
     [Fact]
     public async Task SendAsync_OnlyBatchHandlerRegistered_SaysTheCommandHandlerIsRequiredAsync()
     {
-        using IHost host = CommandsTestHost.Create(services =>
+        using IHost host = CommandTestHost.Create(services =>
         {
             services.AddSingleton(new DispatchLog());
             services.AddBatchCommandHandler<AddItem, AddItemBatchHandler>();
         });
 
-        OperationResult result = await host.DispatchAsync(dispatcher => dispatcher.SendAsync(new AddItem("a")));
+        OperationResult result = await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new AddItem("a")));
 
         Assert.Equal("command_handler_missing", result.Problem?.Type);
         Assert.Contains("batch handler", result.Problem?.Detail);
@@ -76,13 +70,13 @@ public class DispatchValidationMiddlewareTests
     [Fact]
     public async Task SendBatchAsync_OnlyBatchHandlerRegistered_SaysTheCommandHandlerIsRequiredAsync()
     {
-        using IHost host = CommandsTestHost.Create(services =>
+        using IHost host = CommandTestHost.Create(services =>
         {
             services.AddSingleton(new DispatchLog());
             services.AddBatchCommandHandler<AddItem, AddItemBatchHandler>();
         });
 
-        OperationResult result = await host.DispatchAsync(dispatcher => dispatcher.SendBatchAsync<AddItem>([new("a")]));
+        OperationResult result = await host.Services.DispatchAsync(dispatcher => dispatcher.SendBatchAsync<AddItem>([new("a")]));
 
         Assert.Equal("command_handler_missing", result.Problem?.Type);
         Assert.Contains("batch handler", result.Problem?.Detail);
@@ -92,9 +86,9 @@ public class DispatchValidationMiddlewareTests
     [Fact]
     public async Task SendBatchAsyncOfTResult_OnlyBatchHandlerRegistered_NamesTheResultBearingCommandHandlerAsync()
     {
-        using IHost host = CommandsTestHost.Create(services => services.AddBatchCommandHandler<CreateThing, Guid, CreateThingBatchHandler>());
+        using IHost host = CommandTestHost.Create(services => services.AddBatchCommandHandler<CreateThing, Guid, CreateThingBatchHandler>());
 
-        OperationResult<IReadOnlyList<Guid>> result = await host.DispatchAsync(dispatcher => dispatcher.SendBatchAsync<CreateThing, Guid>([new()]));
+        OperationResult<IReadOnlyList<Guid>> result = await host.Services.DispatchAsync(dispatcher => dispatcher.SendBatchAsync<CreateThing, Guid>([new()]));
 
         Assert.Equal("command_handler_missing", result.Problem?.Type);
         Assert.Contains("ICommandHandler<CreateThing, Guid>", result.Problem?.Detail);
@@ -103,9 +97,9 @@ public class DispatchValidationMiddlewareTests
     [Fact]
     public async Task SendBatchAsync_EmptyBatchWithoutHandler_ReturnsHandlerMissingAsync()
     {
-        using IHost host = CommandsTestHost.Create(_ => { });
+        using IHost host = CommandTestHost.Create(_ => { });
 
-        OperationResult result = await host.DispatchAsync(dispatcher => dispatcher.SendBatchAsync<Unregistered>([]));
+        OperationResult result = await host.Services.DispatchAsync(dispatcher => dispatcher.SendBatchAsync<Unregistered>([]));
 
         Assert.Equal(OperationStatus.InternalServerError, result.Status);
         Assert.Equal("command_handler_missing", result.Problem?.Type);
@@ -114,35 +108,28 @@ public class DispatchValidationMiddlewareTests
     [Fact]
     public async Task SendBatchAsync_EmptyBatch_ReturnsOkWithoutUserMiddlewaresAsync()
     {
-        var spans = new List<Activity>();
-        using ActivityListener listener = CommandSpans.Listen(activity =>
-        {
-            if (activity.DisplayName == "Commands.Ping")
-            {
-                spans.Add(activity);
-            }
-        });
+        using var recorder = new CommandActivityRecorder();
         var log = new DispatchLog();
-        using IHost host = CommandsTestHost.Create(services =>
+        using IHost host = CommandTestHost.Create(services =>
         {
             services.AddSingleton(log);
             services.AddPipelineMiddleware<CommandContext, CountingMiddleware>();
             services.AddCommandHandler<Ping, PingHandler>();
         });
 
-        OperationResult result = await host.DispatchAsync(dispatcher => dispatcher.SendBatchAsync<Ping>([]));
+        OperationResult result = await host.Services.DispatchAsync(dispatcher => dispatcher.SendBatchAsync<Ping>([]));
 
         Assert.Equal(OperationStatus.Ok, result.Status);
         Assert.Equal(0, log.MiddlewareCalls);
-        Assert.Single(spans);
+        Assert.Single(recorder.For<Ping>());
     }
 
     [Fact]
     public async Task SendBatchAsyncOfTResult_EmptyBatch_ReturnsOkWithEmptyListAsync()
     {
-        using IHost host = CommandsTestHost.Create(services => services.AddCommandHandler<CreateThing, Guid, CreateThingHandler>());
+        using IHost host = CommandTestHost.Create(services => services.AddCommandHandler<CreateThing, Guid, CreateThingHandler>());
 
-        OperationResult<IReadOnlyList<Guid>> result = await host.DispatchAsync(dispatcher => dispatcher.SendBatchAsync<CreateThing, Guid>([]));
+        OperationResult<IReadOnlyList<Guid>> result = await host.Services.DispatchAsync(dispatcher => dispatcher.SendBatchAsync<CreateThing, Guid>([]));
 
         Assert.Equal(OperationStatus.Ok, result.Status);
         Assert.Equal([], result.Value);
@@ -152,14 +139,14 @@ public class DispatchValidationMiddlewareTests
     public async Task SendBatchAsync_EmptyBatchWithBatchHandler_DoesNotCallItAsync()
     {
         var log = new DispatchLog();
-        using IHost host = CommandsTestHost.Create(services =>
+        using IHost host = CommandTestHost.Create(services =>
         {
             services.AddSingleton(log);
             services.AddCommandHandler<AddItem, AddItemHandler>();
             services.AddBatchCommandHandler<AddItem, AddItemBatchHandler>();
         });
 
-        await host.DispatchAsync(dispatcher => dispatcher.SendBatchAsync<AddItem>([]));
+        await host.Services.DispatchAsync(dispatcher => dispatcher.SendBatchAsync<AddItem>([]));
 
         Assert.Equal(0, log.BatchHandlerCalls);
     }
@@ -167,13 +154,13 @@ public class DispatchValidationMiddlewareTests
     [Fact]
     public async Task SendAsync_MiddlewareEndsWithoutResult_ReturnsResultMissingAsync()
     {
-        using IHost host = CommandsTestHost.Create(services =>
+        using IHost host = CommandTestHost.Create(services =>
         {
             services.AddPipelineMiddleware<CommandContext, NoResultMiddleware>();
             services.AddCommandHandler<Ping, PingHandler>();
         });
 
-        OperationResult result = await host.DispatchAsync(dispatcher => dispatcher.SendAsync(new Ping()));
+        OperationResult result = await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new Ping()));
 
         Assert.Equal(OperationStatus.InternalServerError, result.Status);
         Assert.Equal("command_result_missing", result.Problem?.Type);
@@ -183,13 +170,13 @@ public class DispatchValidationMiddlewareTests
     [Fact]
     public async Task SendAsyncOfTResult_MiddlewareSetsUntypedResult_ReturnsResultTypeMismatchAsync()
     {
-        using IHost host = CommandsTestHost.Create(services =>
+        using IHost host = CommandTestHost.Create(services =>
         {
             services.AddPipelineMiddleware<CommandContext, UntypedSuccessMiddleware>();
             services.AddCommandHandler<CreateThing, Guid, CreateThingHandler>();
         });
 
-        OperationResult<Guid> result = await host.DispatchAsync(dispatcher => dispatcher.SendAsync(new CreateThing()));
+        OperationResult<Guid> result = await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new CreateThing()));
 
         Assert.Equal(OperationStatus.InternalServerError, result.Status);
         Assert.Equal("command_result_type_mismatch", result.Problem?.Type);
@@ -199,13 +186,13 @@ public class DispatchValidationMiddlewareTests
     [Fact]
     public async Task SendBatchAsyncOfTResult_MiddlewareSetsWrongResult_ReturnsResultTypeMismatchAsync()
     {
-        using IHost host = CommandsTestHost.Create(services =>
+        using IHost host = CommandTestHost.Create(services =>
         {
             services.AddPipelineMiddleware<CommandContext, UntypedSuccessMiddleware>();
             services.AddCommandHandler<CreateThing, Guid, CreateThingHandler>();
         });
 
-        OperationResult<IReadOnlyList<Guid>> result = await host.DispatchAsync(dispatcher => dispatcher.SendBatchAsync<CreateThing, Guid>([new()]));
+        OperationResult<IReadOnlyList<Guid>> result = await host.Services.DispatchAsync(dispatcher => dispatcher.SendBatchAsync<CreateThing, Guid>([new()]));
 
         Assert.Equal("command_result_type_mismatch", result.Problem?.Type);
         Assert.Contains("OperationResult<IReadOnlyList<Guid>>", result.Problem?.Detail);
@@ -214,13 +201,13 @@ public class DispatchValidationMiddlewareTests
     [Fact]
     public async Task SendAsyncOfTResult_MismatchOnAResultNestedInAGenericType_NamesItAsync()
     {
-        using IHost host = CommandsTestHost.Create(services =>
+        using IHost host = CommandTestHost.Create(services =>
         {
             services.AddPipelineMiddleware<CommandContext, UntypedSuccessMiddleware>();
             services.AddCommandHandler<FetchBoxItem, Box<int>.Item, FetchBoxItemHandler>();
         });
 
-        OperationResult<Box<int>.Item> result = await host.DispatchAsync(dispatcher => dispatcher.SendAsync(new FetchBoxItem()));
+        OperationResult<Box<int>.Item> result = await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new FetchBoxItem()));
 
         Assert.Equal("command_result_type_mismatch", result.Problem?.Type);
         Assert.Contains("OperationResult<Item>", result.Problem?.Detail);
@@ -230,7 +217,7 @@ public class DispatchValidationMiddlewareTests
     public async Task SendAsyncOfTResult_InnerMiddlewareSetsWrongTypedSuccess_OuterMiddlewareRollsBackAsync()
     {
         var log = new DispatchLog();
-        using IHost host = CommandsTestHost.Create(services =>
+        using IHost host = CommandTestHost.Create(services =>
         {
             services.AddSingleton(log);
             services.AddPipelineMiddleware<CommandContext, TransactionLikeMiddleware>();
@@ -238,7 +225,7 @@ public class DispatchValidationMiddlewareTests
             services.AddCommandHandler<CreateThing, Guid, CreateThingHandler>();
         });
 
-        OperationResult<Guid> result = await host.DispatchAsync(dispatcher => dispatcher.SendAsync(new CreateThing()));
+        OperationResult<Guid> result = await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new CreateThing()));
 
         Assert.Equal("command_result_type_mismatch", result.Problem?.Type);
         Assert.Equal(["rollback"], log.TransactionOutcomes);
@@ -247,13 +234,13 @@ public class DispatchValidationMiddlewareTests
     [Fact]
     public async Task SendAsyncOfTResult_MiddlewareSetsTypedSuccess_PassesItThroughAsync()
     {
-        using IHost host = CommandsTestHost.Create(services =>
+        using IHost host = CommandTestHost.Create(services =>
         {
             services.AddPipelineMiddleware<CommandContext, TypedSuccessMiddleware>();
             services.AddCommandHandler<CreateThing, Guid, CreateThingHandler>();
         });
 
-        OperationResult<Guid> result = await host.DispatchAsync(dispatcher => dispatcher.SendAsync(new CreateThing()));
+        OperationResult<Guid> result = await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new CreateThing()));
 
         Assert.Equal(OperationStatus.Ok, result.Status);
         Assert.Equal(TypedSuccessMiddleware.Id, result.Value);
@@ -262,13 +249,13 @@ public class DispatchValidationMiddlewareTests
     [Fact]
     public async Task SendBatchAsyncOfTResult_MiddlewareSetsTypedSuccess_PassesItThroughAsync()
     {
-        using IHost host = CommandsTestHost.Create(services =>
+        using IHost host = CommandTestHost.Create(services =>
         {
             services.AddPipelineMiddleware<CommandContext, TypedSuccessMiddleware>();
             services.AddCommandHandler<CreateThing, Guid, CreateThingHandler>();
         });
 
-        OperationResult<IReadOnlyList<Guid>> result = await host.DispatchAsync(dispatcher => dispatcher.SendBatchAsync<CreateThing, Guid>([new()]));
+        OperationResult<IReadOnlyList<Guid>> result = await host.Services.DispatchAsync(dispatcher => dispatcher.SendBatchAsync<CreateThing, Guid>([new()]));
 
         Assert.Equal(OperationStatus.Ok, result.Status);
         Assert.Equal([TypedSuccessMiddleware.Id], result.Value);
@@ -277,13 +264,13 @@ public class DispatchValidationMiddlewareTests
     [Fact]
     public async Task SendAsyncOfTResult_MiddlewareShortCircuitsWithFailure_PassesItThroughAsync()
     {
-        using IHost host = CommandsTestHost.Create(services =>
+        using IHost host = CommandTestHost.Create(services =>
         {
             services.AddPipelineMiddleware<CommandContext, ForbiddingMiddleware>();
             services.AddCommandHandler<CreateThing, Guid, CreateThingHandler>();
         });
 
-        OperationResult<Guid> result = await host.DispatchAsync(dispatcher => dispatcher.SendAsync(new CreateThing()));
+        OperationResult<Guid> result = await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new CreateThing()));
 
         Assert.Equal(OperationStatus.Forbidden, result.Status);
         Assert.Equal(ForbiddingMiddleware.Detail, result.Problem?.Detail);
@@ -292,13 +279,13 @@ public class DispatchValidationMiddlewareTests
     [Fact]
     public async Task SendAsyncOfTResult_MiddlewareSetsPlainFailureResult_PassesItThroughAsync()
     {
-        using IHost host = CommandsTestHost.Create(services =>
+        using IHost host = CommandTestHost.Create(services =>
         {
             services.AddPipelineMiddleware<CommandContext, PlainForbiddenMiddleware>();
             services.AddCommandHandler<CreateThing, Guid, CreateThingHandler>();
         });
 
-        OperationResult<Guid> result = await host.DispatchAsync(dispatcher => dispatcher.SendAsync(new CreateThing()));
+        OperationResult<Guid> result = await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new CreateThing()));
 
         Assert.Equal(OperationStatus.Forbidden, result.Status);
     }
@@ -306,9 +293,9 @@ public class DispatchValidationMiddlewareTests
     [Fact]
     public async Task SendAsyncOfTResult_HandlerReturnsFailure_PassesItThroughAsync()
     {
-        using IHost host = CommandsTestHost.Create(services => services.AddCommandHandler<FindThing, Guid, FindThingHandler>());
+        using IHost host = CommandTestHost.Create(services => services.AddCommandHandler<FindThing, Guid, FindThingHandler>());
 
-        OperationResult<Guid> result = await host.DispatchAsync(dispatcher => dispatcher.SendAsync(new FindThing()));
+        OperationResult<Guid> result = await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new FindThing()));
 
         Assert.Equal(OperationStatus.NotFound, result.Status);
         Assert.Equal(FindThingHandler.Detail, result.Problem?.Detail);
@@ -317,13 +304,13 @@ public class DispatchValidationMiddlewareTests
     [Fact]
     public async Task SendAsync_RetryMiddlewareCallsNextTwice_ReturnsTheSecondResultAsync()
     {
-        using IHost host = CommandsTestHost.Create(services =>
+        using IHost host = CommandTestHost.Create(services =>
         {
             services.AddPipelineMiddleware<CommandContext, RetryOnceMiddleware>();
             services.AddCommandHandler<Flaky, FlakyHandler>();
         });
 
-        OperationResult result = await host.DispatchAsync(dispatcher => dispatcher.SendAsync(new Flaky()));
+        OperationResult result = await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new Flaky()));
 
         Assert.Equal(OperationStatus.NoContent, result.Status);
     }
@@ -331,25 +318,18 @@ public class DispatchValidationMiddlewareTests
     [Fact]
     public async Task SendAsync_HandlerDispatchesNestedCommand_BothSucceedWithTheirOwnSpansAsync()
     {
-        var spans = new List<Activity>();
-        using ActivityListener listener = CommandSpans.Listen(activity =>
-        {
-            if (activity.DisplayName is "Commands.Outer" or "Commands.Inner")
-            {
-                spans.Add(activity);
-            }
-        });
-        using IHost host = CommandsTestHost.Create(services =>
+        using var recorder = new CommandActivityRecorder();
+        using IHost host = CommandTestHost.Create(services =>
         {
             services.AddCommandHandler<Outer, OuterHandler>();
             services.AddCommandHandler<Inner, InnerHandler>();
         });
 
-        OperationResult result = await host.DispatchAsync(dispatcher => dispatcher.SendAsync(new Outer()));
+        OperationResult result = await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new Outer()));
 
         Assert.Equal(OperationStatus.Accepted, result.Status);
-        Activity outer = Assert.Single(spans, span => span.DisplayName == "Commands.Outer");
-        Activity inner = Assert.Single(spans, span => span.DisplayName == "Commands.Inner");
+        Activity outer = Assert.Single(recorder.For<Outer>());
+        Activity inner = Assert.Single(recorder.For<Inner>());
         Assert.Equal(outer.SpanId, inner.ParentSpanId);
         Assert.Equal(ActivityStatusCode.Unset, outer.Status);
         Assert.Equal(ActivityStatusCode.Unset, inner.Status);

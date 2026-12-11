@@ -1,3 +1,4 @@
+using ArchPillar.Extensions.Commands.Testing;
 using ArchPillar.Extensions.Commands.Validation;
 using ArchPillar.Extensions.Operations;
 using ArchPillar.Extensions.Pipelines;
@@ -102,7 +103,7 @@ public class BatchDispatcherTests
     [Fact]
     public async Task SendBatchAsyncOfTResult_ItemByItem_ReturnsValuesInOrderAsync()
     {
-        using IHost host = CommandsTestHost.Create(s => s.AddCommandHandler<Square, int, SquareHandler>());
+        using IHost host = CommandTestHost.Create(s => s.AddCommandHandler<Square, int, SquareHandler>());
         await using AsyncServiceScope scope = host.Services.CreateAsyncScope();
         ICommandDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ICommandDispatcher>();
 
@@ -115,7 +116,7 @@ public class BatchDispatcherTests
     [Fact]
     public async Task SendBatchAsyncOfTResult_BatchHandler_ReturnsItsResultAsync()
     {
-        using IHost host = CommandsTestHost.Create(s =>
+        using IHost host = CommandTestHost.Create(s =>
         {
             s.AddCommandHandler<Square, int, SquareHandler>();
             s.AddBatchCommandHandler<Square, int, SquareBatchHandler>();
@@ -133,7 +134,7 @@ public class BatchDispatcherTests
     public async Task SendBatchAsync_BatchHandler_ReceivesACopyOfTheCallersListAsync()
     {
         var log = new BatchInvocationLog();
-        using IHost host = CommandsTestHost.Create(s =>
+        using IHost host = CommandTestHost.Create(s =>
         {
             s.AddSingleton(log);
             s.AddCommandHandler<AddItem, AddItemHandler>();
@@ -153,7 +154,7 @@ public class BatchDispatcherTests
     [Fact]
     public async Task SendBatchAsync_ItemByItem_AllItemsCreated_ReturnsCreatedAsync()
     {
-        using IHost host = CommandsTestHost.Create(s => s.AddCommandHandler<Register, RegisterHandler>());
+        using IHost host = CommandTestHost.Create(s => s.AddCommandHandler<Register, RegisterHandler>());
         await using AsyncServiceScope scope = host.Services.CreateAsyncScope();
         ICommandDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ICommandDispatcher>();
 
@@ -165,7 +166,7 @@ public class BatchDispatcherTests
     [Fact]
     public async Task SendBatchAsync_ItemByItem_MixedStatuses_ReturnsOkAsync()
     {
-        using IHost host = CommandsTestHost.Create(s => s.AddCommandHandler<Register, RegisterHandler>());
+        using IHost host = CommandTestHost.Create(s => s.AddCommandHandler<Register, RegisterHandler>());
         await using AsyncServiceScope scope = host.Services.CreateAsyncScope();
         ICommandDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ICommandDispatcher>();
 
@@ -177,7 +178,7 @@ public class BatchDispatcherTests
     [Fact]
     public async Task SendBatchAsyncOfTResult_ItemByItem_AllItemsCreated_ReturnsCreatedAsync()
     {
-        using IHost host = CommandsTestHost.Create(s => s.AddCommandHandler<CreateOrder, Guid, TestCreateOrderHandler>());
+        using IHost host = CommandTestHost.Create(s => s.AddCommandHandler<CreateOrder, Guid, TestCreateOrderHandler>());
         await using AsyncServiceScope scope = host.Services.CreateAsyncScope();
         ICommandDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ICommandDispatcher>();
 
@@ -191,7 +192,7 @@ public class BatchDispatcherTests
     [Fact]
     public async Task SendBatchAsync_NoBatchHandler_FansOutAndReturnsSuccessAsync()
     {
-        using IHost host = CommandsTestHost.Create(s =>
+        using IHost host = CommandTestHost.Create(s =>
         {
             s.AddCommandHandler<AddItem, AddItemHandler>();
         });
@@ -208,7 +209,7 @@ public class BatchDispatcherTests
     [Fact]
     public async Task SendBatchAsync_NoBatchHandler_FailFastOnFirstFailureAsync()
     {
-        using IHost host = CommandsTestHost.Create(s =>
+        using IHost host = CommandTestHost.Create(s =>
         {
             s.AddCommandHandler<AddItem, AddItemHandler>();
         });
@@ -228,7 +229,7 @@ public class BatchDispatcherTests
     {
         var log = new BatchInvocationLog();
 
-        using IHost host = CommandsTestHost.Create(s =>
+        using IHost host = CommandTestHost.Create(s =>
         {
             s.AddSingleton(log);
             s.AddCommandHandler<AddItem, AddItemHandler>();
@@ -251,7 +252,7 @@ public class BatchDispatcherTests
     {
         var log = new BatchInvocationLog();
 
-        using IHost host = CommandsTestHost.Create(s =>
+        using IHost host = CommandTestHost.Create(s =>
         {
             s.AddSingleton(log);
             s.AddCommandHandler<AddItem, AddItemHandler>();
@@ -294,7 +295,7 @@ public class BatchDispatcherTests
         var middleware = new CountingMiddleware();
         var log = new BatchInvocationLog();
 
-        using IHost host = CommandsTestHost.Create(s =>
+        using IHost host = CommandTestHost.Create(s =>
         {
             s.AddSingleton(log);
             s.AddCommandHandler<AddItem, AddItemHandler>();
@@ -321,7 +322,7 @@ public class BatchDispatcherTests
         // single batch context covering the whole group.
         var middleware = new CountingMiddleware();
 
-        using IHost host = CommandsTestHost.Create(s =>
+        using IHost host = CommandTestHost.Create(s =>
         {
             s.AddCommandHandler<AddItem, AddItemHandler>();
             s.AddSingleton<IPipelineMiddleware<CommandContext>>(middleware);
@@ -340,7 +341,7 @@ public class BatchDispatcherTests
     [Fact]
     public async Task SendBatchAsync_EmptyBatch_ReturnsOkAsync()
     {
-        using IHost host = CommandsTestHost.Create(s =>
+        using IHost host = CommandTestHost.Create(s =>
         {
             s.AddCommandHandler<AddItem, AddItemHandler>();
         });
@@ -359,7 +360,7 @@ public class BatchDispatcherTests
         var log = new OrderLog();
         using IHost host = BuildOrderHost(log);
 
-        OperationResult result = await host.DispatchAsync(dispatcher => dispatcher.SendBatchAsync<PlaceOrder>(
+        OperationResult result = await host.Services.DispatchAsync(dispatcher => dispatcher.SendBatchAsync<PlaceOrder>(
             [new("c0"), new(""), new("c2"), new("")]));
 
         Assert.Equal(OperationStatus.BadRequest, result.Status);
@@ -372,7 +373,7 @@ public class BatchDispatcherTests
     {
         using IHost host = BuildOrderHost(new OrderLog());
 
-        OperationResult result = await host.DispatchAsync(dispatcher => dispatcher.SendBatchAsync<PlaceOrder>([new("c0"), new("")]));
+        OperationResult result = await host.Services.DispatchAsync(dispatcher => dispatcher.SendBatchAsync<PlaceOrder>([new("c0"), new("")]));
 
         Assert.NotNull(result.Problem?.Errors);
         Assert.Contains("[1].command.CustomerId", result.Problem.Errors);
@@ -383,7 +384,7 @@ public class BatchDispatcherTests
     {
         using IHost host = BuildOrderHost(new OrderLog());
 
-        OperationResult result = await host.DispatchAsync(dispatcher => dispatcher.SendBatchAsync<PlaceOrder>(
+        OperationResult result = await host.Services.DispatchAsync(dispatcher => dispatcher.SendBatchAsync<PlaceOrder>(
             [new("c0"), new("c1"), new("c2") { Denied = true }]));
 
         Assert.Equal(OperationStatus.Forbidden, result.Status);
@@ -399,7 +400,7 @@ public class BatchDispatcherTests
         var log = new OrderLog();
         using IHost host = BuildOrderHost(log, services => services.AddPipelineMiddleware<CommandContext, ValidationRecordingMiddleware>());
 
-        await host.DispatchAsync(dispatcher => dispatcher.SendBatchAsync<PlaceOrder>([new(""), new("c1"), new("")]));
+        await host.Services.DispatchAsync(dispatcher => dispatcher.SendBatchAsync<PlaceOrder>([new(""), new("c1"), new("")]));
 
         Assert.Equal(["[0].command.CustomerId", "[2].command.CustomerId"], log.DispatchValidationFields);
     }
@@ -410,7 +411,7 @@ public class BatchDispatcherTests
         var log = new OrderLog();
         using IHost host = BuildOrderHost(log);
 
-        await host.DispatchAsync(dispatcher => dispatcher.SendBatchAsync<PlaceOrder>([new(""), new("c1")]));
+        await host.Services.DispatchAsync(dispatcher => dispatcher.SendBatchAsync<PlaceOrder>([new(""), new("c1")]));
 
         Assert.Equal([false, false], log.ErrorsSeenByValidator);
         Assert.Equal([0, 0], log.EntriesSeenByValidator);
@@ -422,7 +423,7 @@ public class BatchDispatcherTests
         var log = new OrderLog();
         using IHost host = BuildOrderHost(log);
 
-        OperationResult result = await host.DispatchAsync(dispatcher => dispatcher.SendBatchAsync<PlaceOrder>(
+        OperationResult result = await host.Services.DispatchAsync(dispatcher => dispatcher.SendBatchAsync<PlaceOrder>(
             [new("c0"), new("c1"), new("c2") { FailsToHandle = true }, new("c3")]));
 
         Assert.Equal(OperationStatus.Conflict, result.Status);
@@ -434,9 +435,9 @@ public class BatchDispatcherTests
     [Fact]
     public async Task SendBatchAsyncOfTResult_ItemByItem_HandlerFailureCarriesItsIndexAsync()
     {
-        using IHost host = CommandsTestHost.Create(services => services.AddCommandHandler<ReserveSeat, Guid, ReserveSeatHandler>());
+        using IHost host = CommandTestHost.Create(services => services.AddCommandHandler<ReserveSeat, Guid, ReserveSeatHandler>());
 
-        OperationResult<IReadOnlyList<Guid>> result = await host.DispatchAsync(dispatcher => dispatcher.SendBatchAsync<ReserveSeat, Guid>(
+        OperationResult<IReadOnlyList<Guid>> result = await host.Services.DispatchAsync(dispatcher => dispatcher.SendBatchAsync<ReserveSeat, Guid>(
             [new(1), new(2) { Taken = true }]));
 
         Assert.Equal(OperationStatus.Conflict, result.Status);
@@ -449,7 +450,7 @@ public class BatchDispatcherTests
         var log = new OrderLog();
         using IHost host = BuildOrderHost(log);
 
-        await Assert.ThrowsAsync<OperationCanceledException>(() => host.DispatchAsync(dispatcher => dispatcher.SendBatchAsync<PlaceOrder>(
+        await Assert.ThrowsAsync<OperationCanceledException>(() => host.Services.DispatchAsync(dispatcher => dispatcher.SendBatchAsync<PlaceOrder>(
             [new("c0") { CancelsWhenHandled = true }, new("c1")],
             log.Cancellation.Token)));
 
@@ -462,7 +463,7 @@ public class BatchDispatcherTests
         var log = new OrderLog();
         using IHost host = BuildOrderHost(log);
 
-        OperationResult result = await host.DispatchAsync(dispatcher => dispatcher.SendBatchAsync<PlaceOrder>(
+        OperationResult result = await host.Services.DispatchAsync(dispatcher => dispatcher.SendBatchAsync<PlaceOrder>(
             [new("c0"), new("c1") { ValidatorThrows = true }]));
 
         Assert.Equal(OperationStatus.InternalServerError, result.Status);
@@ -472,7 +473,7 @@ public class BatchDispatcherTests
 
     private static IHost BuildOrderHost(OrderLog log, Action<IServiceCollection>? configure = null)
     {
-        return CommandsTestHost.Create(services =>
+        return CommandTestHost.Create(services =>
         {
             services.AddSingleton(log);
             services.AddCommandHandler<PlaceOrder, PlaceOrderHandler>();
@@ -573,13 +574,13 @@ public class BatchDispatcherTests
     [Fact]
     public async Task SendBatchAsync_BatchHandlerWithoutValidateAsync_HandlesTheBatchAsync()
     {
-        using IHost host = CommandsTestHost.Create(services =>
+        using IHost host = CommandTestHost.Create(services =>
         {
             services.AddCommandHandler<Heartbeat, HeartbeatHandler>();
             services.AddBatchCommandHandler<Heartbeat, HeartbeatBatchHandler>();
         });
 
-        OperationResult result = await host.DispatchAsync(dispatcher => dispatcher.SendBatchAsync<Heartbeat>([new(), new()]));
+        OperationResult result = await host.Services.DispatchAsync(dispatcher => dispatcher.SendBatchAsync<Heartbeat>([new(), new()]));
 
         Assert.Equal(OperationStatus.Accepted, result.Status);
     }

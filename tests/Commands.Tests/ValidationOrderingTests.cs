@@ -1,3 +1,4 @@
+using ArchPillar.Extensions.Commands.Testing;
 using ArchPillar.Extensions.Commands.Validation;
 using ArchPillar.Extensions.Pipelines;
 using ArchPillar.Extensions.Operations;
@@ -60,7 +61,7 @@ public class ValidationOrderingTests
     {
         var log = new OrderingLog();
 
-        using IHost host = CommandsTestHost.Create(s =>
+        using IHost host = CommandTestHost.Create(s =>
         {
             s.AddSingleton(log);
             s.AddCommandHandler<DoThing, DoThingHandler>();
@@ -83,7 +84,7 @@ public class ValidationOrderingTests
     {
         var log = new OrderingLog();
 
-        using IHost host = CommandsTestHost.Create(s =>
+        using IHost host = CommandTestHost.Create(s =>
         {
             s.AddSingleton(log);
             s.AddCommandHandler<DoThing, DoThingHandler>();
