@@ -55,6 +55,7 @@ public class BatchDispatcherTests
             CancellationToken cancellationToken)
         {
             _log.Received.AddRange(commands);
+            _log.LastList = commands;
             return Task.FromResult(OperationResult.NoContent());
         }
     }
@@ -62,6 +63,129 @@ public class BatchDispatcherTests
     private sealed class BatchInvocationLog
     {
         public List<AddItem> Received { get; } = [];
+
+        public IReadOnlyList<AddItem>? LastList { get; set; }
+    }
+
+    private sealed record Square(int Number) : ICommand<int>;
+
+    private sealed class SquareHandler : CommandHandlerBase<Square, int>
+    {
+        public override Task ValidateAsync(Square command, IValidationContext context, CancellationToken cancellationToken)
+            => Task.CompletedTask;
+
+        public override Task<OperationResult<int>> HandleAsync(Square command, CancellationToken cancellationToken)
+            => Ok(command.Number * command.Number);
+    }
+
+    private sealed class SquareBatchHandler : IBatchCommandHandler<Square, int>
+    {
+        public Task<OperationResult<IReadOnlyList<int>>> HandleBatchAsync(IReadOnlyList<Square> commands, CancellationToken cancellationToken)
+        {
+            ArgumentNullException.ThrowIfNull(commands);
+            return OperationResult.Created<IReadOnlyList<int>>([.. commands.Select(command => -command.Number)]);
+        }
+    }
+
+    private sealed record Register(string Name) : ICommand;
+
+    // Created for a new name, Ok for one that already existed.
+    private sealed class RegisterHandler : CommandHandlerBase<Register>
+    {
+        public override Task ValidateAsync(Register command, IValidationContext context, CancellationToken cancellationToken)
+            => Task.CompletedTask;
+
+        public override Task<OperationResult> HandleAsync(Register command, CancellationToken cancellationToken)
+            => command.Name.StartsWith("new", StringComparison.Ordinal) ? Created() : Ok();
+    }
+
+    [Fact]
+    public async Task SendBatchAsyncOfTResult_ItemByItem_ReturnsValuesInOrderAsync()
+    {
+        using IHost host = CommandsTestHost.Create(s => s.AddCommandHandler<Square, int, SquareHandler>());
+        await using AsyncServiceScope scope = host.Services.CreateAsyncScope();
+        ICommandDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ICommandDispatcher>();
+
+        OperationResult<IReadOnlyList<int>> result = await dispatcher.SendBatchAsync<Square, int>([new(1), new(2), new(3)]);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal([1, 4, 9], result.Value);
+    }
+
+    [Fact]
+    public async Task SendBatchAsyncOfTResult_BatchHandler_ReturnsItsResultAsync()
+    {
+        using IHost host = CommandsTestHost.Create(s =>
+        {
+            s.AddCommandHandler<Square, int, SquareHandler>();
+            s.AddBatchCommandHandler<Square, int, SquareBatchHandler>();
+        });
+        await using AsyncServiceScope scope = host.Services.CreateAsyncScope();
+        ICommandDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ICommandDispatcher>();
+
+        OperationResult<IReadOnlyList<int>> result = await dispatcher.SendBatchAsync<Square, int>([new(1), new(2)]);
+
+        Assert.Equal(OperationStatus.Created, result.Status);
+        Assert.Equal([-1, -2], result.Value);
+    }
+
+    [Fact]
+    public async Task SendBatchAsync_BatchHandler_ReceivesACopyOfTheCallersListAsync()
+    {
+        var log = new BatchInvocationLog();
+        using IHost host = CommandsTestHost.Create(s =>
+        {
+            s.AddSingleton(log);
+            s.AddCommandHandler<AddItem, AddItemHandler>();
+            s.AddBatchCommandHandler<AddItem, TrackingBatchHandler>();
+        });
+        await using AsyncServiceScope scope = host.Services.CreateAsyncScope();
+        ICommandDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ICommandDispatcher>();
+        List<AddItem> callerList = [new("a"), new("b")];
+
+        await dispatcher.SendBatchAsync(callerList);
+
+        Assert.NotNull(log.LastList);
+        Assert.NotSame(callerList, log.LastList);
+        Assert.Equal(callerList, log.LastList);
+    }
+
+    [Fact]
+    public async Task SendBatchAsync_ItemByItem_AllItemsCreated_ReturnsCreatedAsync()
+    {
+        using IHost host = CommandsTestHost.Create(s => s.AddCommandHandler<Register, RegisterHandler>());
+        await using AsyncServiceScope scope = host.Services.CreateAsyncScope();
+        ICommandDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ICommandDispatcher>();
+
+        OperationResult result = await dispatcher.SendBatchAsync<Register>([new("new-a"), new("new-b")]);
+
+        Assert.Equal(OperationStatus.Created, result.Status);
+    }
+
+    [Fact]
+    public async Task SendBatchAsync_ItemByItem_MixedStatuses_ReturnsOkAsync()
+    {
+        using IHost host = CommandsTestHost.Create(s => s.AddCommandHandler<Register, RegisterHandler>());
+        await using AsyncServiceScope scope = host.Services.CreateAsyncScope();
+        ICommandDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ICommandDispatcher>();
+
+        OperationResult result = await dispatcher.SendBatchAsync<Register>([new("new-a"), new("existing")]);
+
+        Assert.Equal(OperationStatus.Ok, result.Status);
+    }
+
+    [Fact]
+    public async Task SendBatchAsyncOfTResult_ItemByItem_AllItemsCreated_ReturnsCreatedAsync()
+    {
+        using IHost host = CommandsTestHost.Create(s => s.AddCommandHandler<CreateOrder, Guid, TestCreateOrderHandler>());
+        await using AsyncServiceScope scope = host.Services.CreateAsyncScope();
+        ICommandDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ICommandDispatcher>();
+
+        OperationResult<IReadOnlyList<Guid>> result = await dispatcher.SendBatchAsync<CreateOrder, Guid>(
+            [new("cust-1", 1), new("cust-2", 2)]);
+
+        Assert.Equal(OperationStatus.Created, result.Status);
+        Assert.Equal(2, result.Value?.Count);
     }
 
     [Fact]

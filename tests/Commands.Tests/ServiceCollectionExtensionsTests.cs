@@ -178,14 +178,14 @@ public class ServiceCollectionExtensionsTests
     }
 
     [Fact]
-    public void Registry_LookupResolvesLazily()
+    public void Registry_TryGet_FindsOnlyRegisteredCommands()
     {
         using IHost host = CommandsTestHost.Create(services => services.AddCommandHandler<CancelOrder, TestCancelOrderHandler>());
 
-        CommandInvokerRegistry registry = host.Services.GetRequiredService<CommandInvokerRegistry>();
+        CommandRegistry registry = host.Services.GetRequiredService<CommandRegistry>();
 
-        Assert.True(registry.TryGet(typeof(CancelOrder), out CommandInvokerDescriptor d));
-        Assert.Equal(typeof(CancelOrder), d.CommandType);
+        Assert.True(registry.TryGet(typeof(CancelOrder), out CommandRegistration? registration));
+        Assert.Equal(typeof(CancelOrder), registration.CommandType);
 
         Assert.False(registry.TryGet(typeof(CreateOrder), out _));
     }

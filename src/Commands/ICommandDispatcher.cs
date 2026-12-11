@@ -67,7 +67,7 @@ public interface ICommandDispatcher
     public Task<OperationResult> SendBatchAsync<TCommand>(
         IReadOnlyList<TCommand> commands,
         CancellationToken cancellationToken = default)
-        where TCommand : ICommand;
+        where TCommand : class, ICommand;
 
     /// <summary>
     /// Dispatches a batch of result-bearing commands.
@@ -106,5 +106,5 @@ public interface ICommandDispatcher
     public Task<OperationResult<IReadOnlyList<TResult>>> SendBatchAsync<TCommand, TResult>(
         IReadOnlyList<TCommand> commands,
         CancellationToken cancellationToken = default)
-        where TCommand : ICommand<TResult>;
+        where TCommand : class, ICommand<TResult>;
 }

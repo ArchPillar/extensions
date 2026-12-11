@@ -1,7 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using ArchPillar.Extensions.Commands.Internal;
 using ArchPillar.Extensions.Commands.Middlewares;
-using ArchPillar.Extensions.Operations;
 using ArchPillar.Extensions.Pipelines;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -31,7 +30,7 @@ public static class ServiceCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(services);
 
-        services.TryAddSingleton<CommandInvokerRegistry>();
+        services.TryAddSingleton<CommandRegistry>();
         services.TryAddScoped<ICommandDispatcher, CommandDispatcher>();
         services.TryAddSingleton<CommandActivityMiddleware>();
         services.TryAddSingleton<ExceptionMiddleware>();
@@ -70,31 +69,9 @@ public static class ServiceCollectionExtensions
             typeof(THandler),
             lifetime));
 
-        services.AddSingleton(new CommandInvokerDescriptor(
-            typeof(TCommand),
-            producesResult: false,
-            ValidateAsync,
-            InvokeAsync,
-            ResolveHandler));
+        services.AddSingleton<CommandRegistration>(new CommandHandlerRegistration<TCommand>());
 
         return services;
-
-        static async Task ValidateAsync(IServiceProvider services, IDispatchable command, Validation.IValidationContext validation, CancellationToken cancellationToken)
-        {
-            ICommandHandler<TCommand> handler = services.GetRequiredService<ICommandHandler<TCommand>>();
-            await handler.ValidateAsync((TCommand)command, validation, cancellationToken).ConfigureAwait(false);
-        }
-
-        static async Task<OperationResult> InvokeAsync(IServiceProvider services, IDispatchable command, CancellationToken cancellationToken)
-        {
-            ICommandHandler<TCommand> handler = services.GetRequiredService<ICommandHandler<TCommand>>();
-            return await handler.HandleAsync((TCommand)command, cancellationToken).ConfigureAwait(false);
-        }
-
-        static void ResolveHandler(IServiceProvider services)
-        {
-            services.GetRequiredService<ICommandHandler<TCommand>>();
-        }
     }
 
     /// <summary>
@@ -122,38 +99,15 @@ public static class ServiceCollectionExtensions
             typeof(THandler),
             lifetime));
 
-        services.AddSingleton(new CommandInvokerDescriptor(
-            typeof(TCommand),
-            producesResult: true,
-            ValidateAsync,
-            InvokeAsync,
-            ResolveHandler));
+        services.AddSingleton<CommandRegistration>(new CommandHandlerRegistration<TCommand, TResult>());
 
         return services;
-
-        static async Task ValidateAsync(IServiceProvider services, IDispatchable command, Validation.IValidationContext validation, CancellationToken cancellationToken)
-        {
-            ICommandHandler<TCommand, TResult> handler = services.GetRequiredService<ICommandHandler<TCommand, TResult>>();
-            await handler.ValidateAsync((TCommand)command, validation, cancellationToken).ConfigureAwait(false);
-        }
-
-        static async Task<OperationResult> InvokeAsync(IServiceProvider services, IDispatchable command, CancellationToken cancellationToken)
-        {
-            ICommandHandler<TCommand, TResult> handler = services.GetRequiredService<ICommandHandler<TCommand, TResult>>();
-            return await handler.HandleAsync((TCommand)command, cancellationToken).ConfigureAwait(false);
-        }
-
-        static void ResolveHandler(IServiceProvider services)
-        {
-            services.GetRequiredService<ICommandHandler<TCommand, TResult>>();
-        }
     }
 
     /// <summary>
     /// Registers an optional batch handler for <typeparamref name="TCommand"/>.
     /// Requires a single-command handler to also be registered for the same
-    /// command type — the registry composes the batch leg onto the existing
-    /// descriptor on first lookup. When dispatched as a batch, the batch
+    /// command type. When dispatched as a batch, the batch
     /// handler owns validation across the whole list and is invoked
     /// all-or-nothing: if any validation entry was added, the handler is not
     /// called and the batch returns the validation failure.
@@ -178,47 +132,15 @@ public static class ServiceCollectionExtensions
             typeof(THandler),
             lifetime));
 
-        services.AddSingleton(new BatchInvokerEntry(typeof(TCommand), ValidateBatchAsync, InvokeBatchAsync));
+        services.AddSingleton(new BatchHandlerRegistration(typeof(TCommand)));
 
         return services;
-
-        static async Task ValidateBatchAsync(
-            IServiceProvider services,
-            IReadOnlyList<IDispatchable> commands,
-            Validation.IValidationContext validation,
-            CancellationToken cancellationToken)
-        {
-            IBatchCommandHandler<TCommand> handler = services.GetRequiredService<IBatchCommandHandler<TCommand>>();
-            var typed = new TCommand[commands.Count];
-            for (var i = 0; i < commands.Count; i++)
-            {
-                typed[i] = (TCommand)commands[i];
-            }
-
-            await handler.ValidateAsync(typed, validation, cancellationToken).ConfigureAwait(false);
-        }
-
-        static async Task<OperationResult> InvokeBatchAsync(
-            IServiceProvider services,
-            IReadOnlyList<IDispatchable> commands,
-            CancellationToken cancellationToken)
-        {
-            IBatchCommandHandler<TCommand> handler = services.GetRequiredService<IBatchCommandHandler<TCommand>>();
-            var typed = new TCommand[commands.Count];
-            for (var i = 0; i < commands.Count; i++)
-            {
-                typed[i] = (TCommand)commands[i];
-            }
-
-            return await handler.HandleBatchAsync(typed, cancellationToken).ConfigureAwait(false);
-        }
     }
 
     /// <summary>
     /// Registers an optional batch handler for a result-bearing command.
     /// Requires a single-command handler to also be registered for the same
-    /// command type — the registry composes the batch leg onto the existing
-    /// descriptor on first lookup. When dispatched as a batch, the batch
+    /// command type. When dispatched as a batch, the batch
     /// handler owns validation across the whole list and is invoked
     /// all-or-nothing: if any validation entry was added, the handler is not
     /// called and the batch returns the validation failure.
@@ -245,40 +167,9 @@ public static class ServiceCollectionExtensions
             typeof(THandler),
             lifetime));
 
-        services.AddSingleton(new BatchInvokerEntry(typeof(TCommand), ValidateBatchAsync, InvokeBatchAsync));
+        services.AddSingleton(new BatchHandlerRegistration(typeof(TCommand)));
 
         return services;
-
-        static async Task ValidateBatchAsync(
-            IServiceProvider services,
-            IReadOnlyList<IDispatchable> commands,
-            Validation.IValidationContext validation,
-            CancellationToken cancellationToken)
-        {
-            IBatchCommandHandler<TCommand, TResult> handler = services.GetRequiredService<IBatchCommandHandler<TCommand, TResult>>();
-            var typed = new TCommand[commands.Count];
-            for (var i = 0; i < commands.Count; i++)
-            {
-                typed[i] = (TCommand)commands[i];
-            }
-
-            await handler.ValidateAsync(typed, validation, cancellationToken).ConfigureAwait(false);
-        }
-
-        static async Task<OperationResult> InvokeBatchAsync(
-            IServiceProvider services,
-            IReadOnlyList<IDispatchable> commands,
-            CancellationToken cancellationToken)
-        {
-            IBatchCommandHandler<TCommand, TResult> handler = services.GetRequiredService<IBatchCommandHandler<TCommand, TResult>>();
-            var typed = new TCommand[commands.Count];
-            for (var i = 0; i < commands.Count; i++)
-            {
-                typed[i] = (TCommand)commands[i];
-            }
-
-            return await handler.HandleBatchAsync(typed, cancellationToken).ConfigureAwait(false);
-        }
     }
 
     /// <summary>
@@ -300,19 +191,19 @@ public static class ServiceCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(services);
 
-        CommandInvokerRegistry registry = services.GetRequiredService<CommandInvokerRegistry>();
+        CommandRegistry registry = services.GetRequiredService<CommandRegistry>();
         using IServiceScope scope = services.CreateScope();
 
-        foreach (CommandInvokerDescriptor descriptor in registry.Descriptors)
+        foreach (CommandRegistration registration in registry.Registrations)
         {
             try
             {
-                descriptor.ResolveHandler(scope.ServiceProvider);
+                registration.ResolveHandler(scope.ServiceProvider);
             }
             catch (Exception ex)
             {
                 throw new InvalidOperationException(
-                    $"Cannot resolve handler for command '{descriptor.CommandType.FullName}'. "
+                    $"Cannot resolve handler for command '{registration.CommandType.FullName}'. "
                     + $"See inner exception for the missing dependency.",
                     ex);
             }

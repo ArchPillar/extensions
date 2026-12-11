@@ -52,7 +52,7 @@ internal sealed class CommandDispatcher : ICommandDispatcher
     public async Task<OperationResult> SendBatchAsync<TCommand>(
         IReadOnlyList<TCommand> commands,
         CancellationToken cancellationToken = default)
-        where TCommand : ICommand
+        where TCommand : class, ICommand
     {
         ArgumentNullException.ThrowIfNull(commands);
 
@@ -61,14 +61,7 @@ internal sealed class CommandDispatcher : ICommandDispatcher
             return OperationResult.NoContent();
         }
 
-        var requests = new IDispatchable[commands.Count];
-        for (var i = 0; i < commands.Count; i++)
-        {
-            ArgumentNullException.ThrowIfNull(commands[i]);
-            requests[i] = commands[i];
-        }
-
-        var context = new CommandContext(requests, typeof(TCommand));
+        var context = new CommandContext(CopyBatch(commands), typeof(TCommand));
         await _pipeline.ExecuteAsync(context, cancellationToken).ConfigureAwait(false);
 
         return context.Result
@@ -82,7 +75,7 @@ internal sealed class CommandDispatcher : ICommandDispatcher
     public async Task<OperationResult<IReadOnlyList<TResult>>> SendBatchAsync<TCommand, TResult>(
         IReadOnlyList<TCommand> commands,
         CancellationToken cancellationToken = default)
-        where TCommand : ICommand<TResult>
+        where TCommand : class, ICommand<TResult>
     {
         ArgumentNullException.ThrowIfNull(commands);
 
@@ -91,27 +84,13 @@ internal sealed class CommandDispatcher : ICommandDispatcher
             return OperationResult.Ok<IReadOnlyList<TResult>>([]);
         }
 
-        var requests = new IDispatchable[commands.Count];
-        for (var i = 0; i < commands.Count; i++)
-        {
-            ArgumentNullException.ThrowIfNull(commands[i]);
-            requests[i] = commands[i];
-        }
-
-        var context = new CommandContext(requests, typeof(TCommand));
+        var context = new CommandContext(CopyBatch(commands), typeof(TCommand));
         await _pipeline.ExecuteAsync(context, cancellationToken).ConfigureAwait(false);
 
-        // Three success/failure shapes can land in context.Result:
-        //   1. Batch handler returned a typed result → cast straight through.
-        //   2. Any failure (validation, handler, exception middleware) → lift it.
-        //   3. The router iterated per-item and every item succeeded → it left
-        //      a generic Ok marker in Result and the per-item OperationResults
-        //      in BatchResults. Compose the typed list from those.
         return context.Result switch
         {
             OperationResult<IReadOnlyList<TResult>> typed => typed,
-            OperationFailure failure => failure,
-            { IsSuccess: true } when context.BatchResults is { } perItem => ComposePerItem<TResult>(perItem),
+            { IsFailure: true } failure => failure.WithResult<IReadOnlyList<TResult>>(),
             _ => OperationResult.Failure(
                 OperationStatus.InternalServerError,
                 "internal_error",
@@ -120,23 +99,18 @@ internal sealed class CommandDispatcher : ICommandDispatcher
         };
     }
 
-    private static OperationResult<IReadOnlyList<TResult>> ComposePerItem<TResult>(IReadOnlyList<OperationResult> perItem)
+    // The one copy of the caller's list: the dispatch runs async, so the
+    // caller's list must not be able to change under it. The array is also
+    // what the registration casts back to IReadOnlyList<TCommand>.
+    private static TCommand[] CopyBatch<TCommand>(IReadOnlyList<TCommand> commands)
+        where TCommand : class
     {
-        var values = new TResult[perItem.Count];
-        for (var i = 0; i < perItem.Count; i++)
+        var copy = new TCommand[commands.Count];
+        for (var i = 0; i < commands.Count; i++)
         {
-            if (perItem[i] is not OperationResult<TResult> typedItem)
-            {
-                return OperationResult.Failure(
-                    OperationStatus.InternalServerError,
-                    "internal_error",
-                    "Internal Server Error",
-                    $"Batch per-item result at index {i} was not OperationResult<{typeof(TResult).Name}>.");
-            }
-
-            values[i] = typedItem.Value!;
+            copy[i] = commands[i] ?? throw new ArgumentNullException(nameof(commands), $"The command at index {i} is null.");
         }
 
-        return OperationResult.Ok<IReadOnlyList<TResult>>(values);
+        return copy;
     }
 }

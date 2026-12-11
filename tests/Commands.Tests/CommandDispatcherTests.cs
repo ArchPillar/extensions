@@ -125,6 +125,69 @@ public class CommandDispatcherTests
         await Assert.ThrowsAsync<ArgumentNullException>(() => dispatcher.SendAsync((ICommand)null!));
     }
 
+    [Fact]
+    public async Task SendAsync_TransientHandler_ValidatesAndHandlesWithOneInstanceAsync()
+    {
+        var log = new InstanceLog();
+        using IHost host = CommandsTestHost.Create(s =>
+        {
+            s.AddSingleton(log);
+            s.AddCommandHandler<CancelOrder, InstanceRecordingHandler>(ServiceLifetime.Transient);
+        });
+        await using AsyncServiceScope scope = host.Services.CreateAsyncScope();
+        ICommandDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ICommandDispatcher>();
+
+        await dispatcher.SendAsync(new CancelOrder(Guid.NewGuid()));
+
+        Assert.Equal(2, log.Instances.Count);
+        Assert.Same(log.Instances[0], log.Instances[1]);
+    }
+
+    [Fact]
+    public async Task SendAsync_HandlerRegisteredTwice_LastRegistrationWinsAsync()
+    {
+        using IHost host = CommandsTestHost.Create(s =>
+        {
+            s.AddCommandHandler<CancelOrder, TestCancelOrderHandler>();
+            s.AddCommandHandler<CancelOrder, AcceptingCancelHandler>();
+        });
+        await using AsyncServiceScope scope = host.Services.CreateAsyncScope();
+        ICommandDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ICommandDispatcher>();
+
+        OperationResult result = await dispatcher.SendAsync(new CancelOrder(Guid.NewGuid()));
+
+        Assert.Equal(OperationStatus.Accepted, result.Status);
+    }
+
+    private sealed class InstanceLog
+    {
+        public List<object> Instances { get; } = [];
+    }
+
+    private sealed class InstanceRecordingHandler(InstanceLog log) : CommandHandlerBase<CancelOrder>
+    {
+        public override Task ValidateAsync(CancelOrder command, Validation.IValidationContext context, CancellationToken cancellationToken)
+        {
+            log.Instances.Add(this);
+            return Task.CompletedTask;
+        }
+
+        public override Task<OperationResult> HandleAsync(CancelOrder command, CancellationToken cancellationToken)
+        {
+            log.Instances.Add(this);
+            return NoContent();
+        }
+    }
+
+    private sealed class AcceptingCancelHandler : CommandHandlerBase<CancelOrder>
+    {
+        public override Task ValidateAsync(CancelOrder command, Validation.IValidationContext context, CancellationToken cancellationToken)
+            => Task.CompletedTask;
+
+        public override Task<OperationResult> HandleAsync(CancelOrder command, CancellationToken cancellationToken)
+            => Accepted();
+    }
+
     private sealed class ThrowingCancelHandler : CommandHandlerBase<CancelOrder>
     {
         public override Task ValidateAsync(CancelOrder command, Validation.IValidationContext context, CancellationToken cancellationToken)
