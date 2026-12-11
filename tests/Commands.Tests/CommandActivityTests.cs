@@ -2,6 +2,7 @@ using System.Diagnostics;
 using ArchPillar.Extensions.Commands.Validation;
 using ArchPillar.Extensions.Operations;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 
 namespace ArchPillar.Extensions.Commands;
 
@@ -38,8 +39,8 @@ public class CommandActivityTests
         };
         ActivitySource.AddActivityListener(listener);
 
-        using ServiceProvider provider = BuildProvider();
-        using IServiceScope scope = provider.CreateScope();
+        using IHost host = BuildHost();
+        using IServiceScope scope = host.Services.CreateScope();
         ICommandDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ICommandDispatcher>();
 
         await dispatcher.SendAsync(new TelemetryProbe());
@@ -52,8 +53,8 @@ public class CommandActivityTests
     [Fact]
     public async Task Dispatch_NoListener_IsPassThroughAsync()
     {
-        using ServiceProvider provider = BuildProvider();
-        using IServiceScope scope = provider.CreateScope();
+        using IHost host = BuildHost();
+        using IServiceScope scope = host.Services.CreateScope();
         ICommandDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ICommandDispatcher>();
 
         OperationResult result = await dispatcher.SendAsync(new TelemetryProbe());
@@ -89,8 +90,8 @@ public class CommandActivityTests
         };
         ActivitySource.AddActivityListener(listener);
 
-        using ServiceProvider provider = BuildFailingProvider();
-        using IServiceScope scope = provider.CreateScope();
+        using IHost host = BuildFailingHost();
+        using IServiceScope scope = host.Services.CreateScope();
         ICommandDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ICommandDispatcher>();
 
         await dispatcher.SendAsync(new FailingProbe());
@@ -118,8 +119,8 @@ public class CommandActivityTests
         };
         ActivitySource.AddActivityListener(listener);
 
-        using ServiceProvider provider = BuildThrowingProvider();
-        using IServiceScope scope = provider.CreateScope();
+        using IHost host = BuildThrowingHost();
+        using IServiceScope scope = host.Services.CreateScope();
         ICommandDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ICommandDispatcher>();
 
         await dispatcher.SendAsync(new ThrowingProbe());
@@ -139,39 +140,18 @@ public class CommandActivityTests
             => throw OperationResult.NotFound("Probe missing.");
     }
 
-    private static ServiceProvider BuildFailingProvider()
+    private static IHost BuildFailingHost()
     {
-        var services = new ServiceCollection();
-        services.AddCommands();
-        services.AddCommandHandler<FailingProbe, FailingProbeHandler>();
-        return services.BuildServiceProvider(new ServiceProviderOptions
-        {
-            ValidateScopes = true,
-            ValidateOnBuild = true,
-        });
+        return CommandsTestHost.Create(services => services.AddCommandHandler<FailingProbe, FailingProbeHandler>());
     }
 
-    private static ServiceProvider BuildThrowingProvider()
+    private static IHost BuildThrowingHost()
     {
-        var services = new ServiceCollection();
-        services.AddCommands();
-        services.AddCommandHandler<ThrowingProbe, ThrowingProbeHandler>();
-        return services.BuildServiceProvider(new ServiceProviderOptions
-        {
-            ValidateScopes = true,
-            ValidateOnBuild = true,
-        });
+        return CommandsTestHost.Create(services => services.AddCommandHandler<ThrowingProbe, ThrowingProbeHandler>());
     }
 
-    private static ServiceProvider BuildProvider()
+    private static IHost BuildHost()
     {
-        var services = new ServiceCollection();
-        services.AddCommands();
-        services.AddCommandHandler<TelemetryProbe, TelemetryProbeHandler>();
-        return services.BuildServiceProvider(new ServiceProviderOptions
-        {
-            ValidateScopes = true,
-            ValidateOnBuild = true,
-        });
+        return CommandsTestHost.Create(services => services.AddCommandHandler<TelemetryProbe, TelemetryProbeHandler>());
     }
 }

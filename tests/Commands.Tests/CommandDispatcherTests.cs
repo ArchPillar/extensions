@@ -1,5 +1,6 @@
 using ArchPillar.Extensions.Operations;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 
 namespace ArchPillar.Extensions.Commands;
 
@@ -8,13 +9,12 @@ public class CommandDispatcherTests
     [Fact]
     public async Task SendAsync_ResultBearingCommand_ReturnsCreatedAsync()
     {
-        ServiceProvider provider = BuildProvider(s =>
+        using IHost host = CommandsTestHost.Create(s =>
         {
-            s.AddCommands();
             s.AddCommandHandler<CreateOrder, Guid, TestCreateOrderHandler>();
         });
 
-        using IServiceScope scope = provider.CreateScope();
+        using IServiceScope scope = host.Services.CreateScope();
         ICommandDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ICommandDispatcher>();
 
         OperationResult<Guid> result = await dispatcher.SendAsync(new CreateOrder("cust-1", 3));
@@ -27,13 +27,12 @@ public class CommandDispatcherTests
     [Fact]
     public async Task SendAsync_NoResultCommand_ReturnsNoContentAsync()
     {
-        ServiceProvider provider = BuildProvider(s =>
+        using IHost host = CommandsTestHost.Create(s =>
         {
-            s.AddCommands();
             s.AddCommandHandler<CancelOrder, TestCancelOrderHandler>();
         });
 
-        using IServiceScope scope = provider.CreateScope();
+        using IServiceScope scope = host.Services.CreateScope();
         ICommandDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ICommandDispatcher>();
 
         OperationResult result = await dispatcher.SendAsync(new CancelOrder(Guid.NewGuid()));
@@ -45,13 +44,12 @@ public class CommandDispatcherTests
     [Fact]
     public async Task SendAsync_ValidationFails_ReturnsBadRequestAsync()
     {
-        ServiceProvider provider = BuildProvider(s =>
+        using IHost host = CommandsTestHost.Create(s =>
         {
-            s.AddCommands();
             s.AddCommandHandler<CreateOrder, Guid, TestCreateOrderHandler>();
         });
 
-        using IServiceScope scope = provider.CreateScope();
+        using IServiceScope scope = host.Services.CreateScope();
         ICommandDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ICommandDispatcher>();
 
         OperationResult<Guid> result = await dispatcher.SendAsync(new CreateOrder("", 999));
@@ -66,13 +64,12 @@ public class CommandDispatcherTests
     [Fact]
     public async Task SendAsync_HandlerThrows_ReturnsInternalServerErrorAsync()
     {
-        ServiceProvider provider = BuildProvider(s =>
+        using IHost host = CommandsTestHost.Create(s =>
         {
-            s.AddCommands();
             s.AddCommandHandler<AlwaysThrow, AlwaysThrowHandler>();
         });
 
-        using IServiceScope scope = provider.CreateScope();
+        using IServiceScope scope = host.Services.CreateScope();
         ICommandDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ICommandDispatcher>();
 
         OperationResult result = await dispatcher.SendAsync(new AlwaysThrow("boom"));
@@ -86,13 +83,12 @@ public class CommandDispatcherTests
     [Fact]
     public async Task SendAsync_HandlerThrowsOperationException_UnwrapsResultAsync()
     {
-        ServiceProvider provider = BuildProvider(s =>
+        using IHost host = CommandsTestHost.Create(s =>
         {
-            s.AddCommands();
             s.AddCommandHandler<CancelOrder, ThrowingCancelHandler>();
         });
 
-        using IServiceScope scope = provider.CreateScope();
+        using IServiceScope scope = host.Services.CreateScope();
         ICommandDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ICommandDispatcher>();
 
         OperationResult result = await dispatcher.SendAsync(new CancelOrder(Guid.NewGuid()));
@@ -104,9 +100,9 @@ public class CommandDispatcherTests
     [Fact]
     public async Task SendAsync_NoHandlerRegistered_ReturnsInternalServerErrorAsync()
     {
-        ServiceProvider provider = BuildProvider(s => s.AddCommands());
+        using IHost host = CommandsTestHost.Create(_ => { });
 
-        using IServiceScope scope = provider.CreateScope();
+        using IServiceScope scope = host.Services.CreateScope();
         ICommandDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ICommandDispatcher>();
 
         OperationResult result = await dispatcher.SendAsync(new CancelOrder(Guid.NewGuid()));
@@ -118,27 +114,15 @@ public class CommandDispatcherTests
     [Fact]
     public async Task SendAsync_NullCommand_ThrowsAsync()
     {
-        ServiceProvider provider = BuildProvider(s =>
+        using IHost host = CommandsTestHost.Create(s =>
         {
-            s.AddCommands();
             s.AddCommandHandler<CancelOrder, TestCancelOrderHandler>();
         });
 
-        using IServiceScope scope = provider.CreateScope();
+        using IServiceScope scope = host.Services.CreateScope();
         ICommandDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ICommandDispatcher>();
 
         await Assert.ThrowsAsync<ArgumentNullException>(() => dispatcher.SendAsync((ICommand)null!));
-    }
-
-    private static ServiceProvider BuildProvider(Action<IServiceCollection> configure)
-    {
-        var services = new ServiceCollection();
-        configure(services);
-        return services.BuildServiceProvider(new ServiceProviderOptions
-        {
-            ValidateScopes = true,
-            ValidateOnBuild = true,
-        });
     }
 
     private sealed class ThrowingCancelHandler : CommandHandlerBase<CancelOrder>

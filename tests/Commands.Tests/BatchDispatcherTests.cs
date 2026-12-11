@@ -2,6 +2,7 @@ using ArchPillar.Extensions.Commands.Validation;
 using ArchPillar.Extensions.Operations;
 using ArchPillar.Extensions.Pipelines;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 
 namespace ArchPillar.Extensions.Commands;
 
@@ -66,13 +67,12 @@ public class BatchDispatcherTests
     [Fact]
     public async Task SendBatchAsync_NoBatchHandler_FansOutAndReturnsSuccessAsync()
     {
-        using ServiceProvider provider = BuildProvider(s =>
+        using IHost host = CommandsTestHost.Create(s =>
         {
-            s.AddCommands();
             s.AddCommandHandler<AddItem, AddItemHandler>();
         });
 
-        using IServiceScope scope = provider.CreateScope();
+        using IServiceScope scope = host.Services.CreateScope();
         ICommandDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ICommandDispatcher>();
 
         AddItem[] batch = [new("a"), new("b"), new("c")];
@@ -84,13 +84,12 @@ public class BatchDispatcherTests
     [Fact]
     public async Task SendBatchAsync_NoBatchHandler_FailFastOnFirstFailureAsync()
     {
-        using ServiceProvider provider = BuildProvider(s =>
+        using IHost host = CommandsTestHost.Create(s =>
         {
-            s.AddCommands();
             s.AddCommandHandler<AddItem, AddItemHandler>();
         });
 
-        using IServiceScope scope = provider.CreateScope();
+        using IServiceScope scope = host.Services.CreateScope();
         ICommandDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ICommandDispatcher>();
 
         AddItem[] batch = [new("a"), new(""), new("c")];
@@ -105,15 +104,14 @@ public class BatchDispatcherTests
     {
         var log = new BatchInvocationLog();
 
-        using ServiceProvider provider = BuildProvider(s =>
+        using IHost host = CommandsTestHost.Create(s =>
         {
             s.AddSingleton(log);
-            s.AddCommands();
             s.AddCommandHandler<AddItem, AddItemHandler>();
             s.AddBatchCommandHandler<AddItem, TrackingBatchHandler>();
         });
 
-        using IServiceScope scope = provider.CreateScope();
+        using IServiceScope scope = host.Services.CreateScope();
         ICommandDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ICommandDispatcher>();
 
         AddItem[] batch = [new("a"), new("b"), new("c")];
@@ -129,15 +127,14 @@ public class BatchDispatcherTests
     {
         var log = new BatchInvocationLog();
 
-        using ServiceProvider provider = BuildProvider(s =>
+        using IHost host = CommandsTestHost.Create(s =>
         {
             s.AddSingleton(log);
-            s.AddCommands();
             s.AddCommandHandler<AddItem, AddItemHandler>();
             s.AddBatchCommandHandler<AddItem, TrackingBatchHandler>();
         });
 
-        using IServiceScope scope = provider.CreateScope();
+        using IServiceScope scope = host.Services.CreateScope();
         ICommandDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ICommandDispatcher>();
 
         AddItem[] batch = [new("ok"), new(""), new("also-ok")];
@@ -173,16 +170,15 @@ public class BatchDispatcherTests
         var middleware = new CountingMiddleware();
         var log = new BatchInvocationLog();
 
-        using ServiceProvider provider = BuildProvider(s =>
+        using IHost host = CommandsTestHost.Create(s =>
         {
             s.AddSingleton(log);
-            s.AddCommands();
             s.AddCommandHandler<AddItem, AddItemHandler>();
             s.AddBatchCommandHandler<AddItem, TrackingBatchHandler>();
             s.AddSingleton<IPipelineMiddleware<CommandContext>>(middleware);
         });
 
-        using IServiceScope scope = provider.CreateScope();
+        using IServiceScope scope = host.Services.CreateScope();
         ICommandDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ICommandDispatcher>();
 
         AddItem[] batch = [new("a"), new("b"), new("c")];
@@ -201,14 +197,13 @@ public class BatchDispatcherTests
         // single batch context covering the whole group.
         var middleware = new CountingMiddleware();
 
-        using ServiceProvider provider = BuildProvider(s =>
+        using IHost host = CommandsTestHost.Create(s =>
         {
-            s.AddCommands();
             s.AddCommandHandler<AddItem, AddItemHandler>();
             s.AddSingleton<IPipelineMiddleware<CommandContext>>(middleware);
         });
 
-        using IServiceScope scope = provider.CreateScope();
+        using IServiceScope scope = host.Services.CreateScope();
         ICommandDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ICommandDispatcher>();
 
         AddItem[] batch = [new("a"), new("b"), new("c")];
@@ -221,28 +216,16 @@ public class BatchDispatcherTests
     [Fact]
     public async Task SendBatchAsync_EmptyBatch_ReturnsSuccessAsync()
     {
-        using ServiceProvider provider = BuildProvider(s =>
+        using IHost host = CommandsTestHost.Create(s =>
         {
-            s.AddCommands();
             s.AddCommandHandler<AddItem, AddItemHandler>();
         });
 
-        using IServiceScope scope = provider.CreateScope();
+        using IServiceScope scope = host.Services.CreateScope();
         ICommandDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ICommandDispatcher>();
 
         OperationResult result = await dispatcher.SendBatchAsync(Array.Empty<AddItem>());
 
         Assert.True(result.IsSuccess);
-    }
-
-    private static ServiceProvider BuildProvider(Action<IServiceCollection> configure)
-    {
-        var services = new ServiceCollection();
-        configure(services);
-        return services.BuildServiceProvider(new ServiceProviderOptions
-        {
-            ValidateScopes = true,
-            ValidateOnBuild = true,
-        });
     }
 }
