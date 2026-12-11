@@ -575,27 +575,27 @@ public class BatchDispatcherTests
     {
         using IHost host = CommandsTestHost.Create(services =>
         {
-            services.AddCommandHandler<Ping, PingHandler>();
-            services.AddBatchCommandHandler<Ping, PingBatchHandler>();
+            services.AddCommandHandler<Heartbeat, HeartbeatHandler>();
+            services.AddBatchCommandHandler<Heartbeat, HeartbeatBatchHandler>();
         });
 
-        OperationResult result = await host.DispatchAsync(dispatcher => dispatcher.SendBatchAsync<Ping>([new(), new()]));
+        OperationResult result = await host.DispatchAsync(dispatcher => dispatcher.SendBatchAsync<Heartbeat>([new(), new()]));
 
         Assert.Equal(OperationStatus.Accepted, result.Status);
     }
 
-    private sealed record Ping : ICommand;
+    private sealed record Heartbeat : ICommand;
 
-    private sealed class PingHandler : ICommandHandler<Ping>
+    private sealed class HeartbeatHandler : ICommandHandler<Heartbeat>
     {
-        public Task<OperationResult> HandleAsync(Ping command, CancellationToken cancellationToken)
+        public Task<OperationResult> HandleAsync(Heartbeat command, CancellationToken cancellationToken)
             => Task.FromResult(OperationResult.NoContent());
     }
 
     // Implements the interface directly, relying on its no-op ValidateAsync.
-    private sealed class PingBatchHandler : IBatchCommandHandler<Ping>
+    private sealed class HeartbeatBatchHandler : IBatchCommandHandler<Heartbeat>
     {
-        public Task<OperationResult> HandleBatchAsync(IReadOnlyList<Ping> commands, CancellationToken cancellationToken)
+        public Task<OperationResult> HandleBatchAsync(IReadOnlyList<Heartbeat> commands, CancellationToken cancellationToken)
             => Task.FromResult(OperationResult.Accepted());
     }
 }
