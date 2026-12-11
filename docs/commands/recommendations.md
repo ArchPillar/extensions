@@ -174,16 +174,42 @@ the validator does ("does this entity exist?") and the write the handler does
 ("update it").
 
 ```csharp
-internal sealed class TransactionMiddleware(NotesDbContext context, ILogger<TransactionMiddleware> logger)
-    : IPipelineMiddleware<CommandContext>
+internal sealed class TransactionMiddleware(NotesDbContext context) : IPipelineMiddleware<CommandContext>
 {
-    public async Task InvokeAsync(
+    public Task InvokeAsync(
         CommandContext commandContext,
         PipelineDelegate<CommandContext> next,
         CancellationToken cancellationToken)
     {
-        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
-        await next(commandContext, cancellationToken);
+        IDbContextTransaction? outer = context.Database.CurrentTransaction;
+        if (outer is null)
+        {
+            return RunInTransactionAsync(commandContext, next, cancellationToken);
+        }
+
+        if (outer.SupportsSavepoints)
+        {
+            return RunInSavepointAsync(outer, commandContext, next, cancellationToken);
+        }
+
+        // No savepoints: join the outer transaction, whose dispatch decides.
+        return next(commandContext, cancellationToken);
+    }
+
+    private async Task RunInTransactionAsync(
+        CommandContext commandContext, PipelineDelegate<CommandContext> next, CancellationToken cancellationToken)
+    {
+        await using IDbContextTransaction transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        try
+        {
+            await next(commandContext, cancellationToken);
+        }
+        catch
+        {
+            await transaction.RollbackAsync(CancellationToken.None);
+            throw;
+        }
+
         if (commandContext.Result is { IsSuccess: true })
         {
             await transaction.CommitAsync(cancellationToken);
@@ -193,15 +219,59 @@ internal sealed class TransactionMiddleware(NotesDbContext context, ILogger<Tran
             await transaction.RollbackAsync(cancellationToken);
         }
     }
+
+    private static async Task RunInSavepointAsync(
+        IDbContextTransaction transaction,
+        CommandContext commandContext,
+        PipelineDelegate<CommandContext> next,
+        CancellationToken cancellationToken)
+    {
+        var savepoint = "command_" + Guid.NewGuid().ToString("N");
+        await transaction.CreateSavepointAsync(savepoint, cancellationToken);
+        try
+        {
+            await next(commandContext, cancellationToken);
+        }
+        catch
+        {
+            await transaction.RollbackToSavepointAsync(savepoint, CancellationToken.None);
+            throw;
+        }
+
+        if (commandContext.Result is { IsSuccess: true })
+        {
+            await transaction.ReleaseSavepointAsync(savepoint, cancellationToken);
+        }
+        else
+        {
+            await transaction.RollbackToSavepointAsync(savepoint, cancellationToken);
+        }
+    }
 }
 
 services.AddPipelineMiddleware<CommandContext, TransactionMiddleware>();
 ```
 
+A handler can dispatch another command through the same scoped
+`ICommandDispatcher`, and that dispatch runs through the middleware again.
+The middleware therefore begins a transaction only when none is active; a
+nested dispatch gets a savepoint, so its failure undoes only its own writes,
+and the outer dispatch still decides whether everything commits. Where the
+provider has no savepoints, the nested dispatch joins the outer transaction.
+The `catch` matters: an exception passes through this middleware before the
+built-in exception middleware turns it into a result.
+
+A savepoint rollback undoes the database writes, not the entities EF Core
+tracks in memory: after a nested failure, the `DbContext` still holds the
+nested command's changes. The planned EF Core package resets them and refuses
+to dispatch on a `DbContext` with unsaved changes; until then, have the outer
+handler stop or reload after a nested failure.
+
 The trade-off: a transaction is opened even when validation fails. In
 practice that cost is rounding error compared to the cost of a TOCTOU bug,
 and `OperationException` short-circuits cleanly so the rollback path stays
-fast.
+fast. A dispatch that cannot run at all — no handler registered, or an empty
+batch — ends before your middlewares, so it never opens one.
 
 ## Validate against persisted state in `ValidateAsync`
 
@@ -292,15 +362,21 @@ Inside the router, two paths are chosen by what's registered:
   validation to apply across the whole list (typically a loop with
   index-keyed field arguments — `commands[0].Title` etc.) and produces
   one result for the batch.
-- **No batch handler** — the router iterates the input list and runs the
-  per-command `ICommandHandler<TCommand>` for each item: validation
-  then handler, bailing on the first failure (validation or handler)
-  and surfacing it verbatim. On full success the dispatcher composes
-  the `IReadOnlyList<TResult>` payload from the per-item outcomes
-  (or returns success for the no-result form). Items already
-  processed are not rolled back unless your wrapping middleware does
-  it (a transaction middleware seeing the failed `OperationResult`
-  will roll the lot back).
+- **No batch handler** — the router runs the per-command
+  `ICommandHandler<TCommand>` for each item, in two passes. First it
+  validates every item: errors come back keyed by the item's index
+  (`[2].command.Title`, or `[2]` for an error with no field), and any
+  error stops the batch before an item is handled. Then it handles
+  every item, stopping at the first failure, which carries an `index`
+  extension naming the failed item. Items already handled are not
+  rolled back unless your wrapping middleware does it (a transaction
+  middleware seeing the failed `OperationResult` will roll the lot
+  back). On full success the status is the one every item returned,
+  or `Ok` when they differ, and the result-bearing form carries every
+  item's value in input order.
+
+An empty batch has nothing to run: it returns `Ok` (with an empty list
+for the result-bearing form) without running your middlewares.
 
 For "small N" cases where you don't need batch atomicity, an explicit
 loop calling `SendAsync` in your endpoint is just as clear.
@@ -317,8 +393,14 @@ app.Services.ValidateCommandRegistrations();   // throws on the first handler th
 await app.RunAsync();
 ```
 
-The check creates a scope and resolves every registered handler from DI. If
-they all resolve, the call returns and the host continues to start.
+The check fails when a batch handler is registered without the command
+handler it requires, then creates a scope and resolves every registered
+command handler and batch handler from DI. If they all resolve, the call
+returns and the host continues to start.
+
+Without the check, a command with no handler fails at dispatch with a 500
+whose problem type is `command_handler_missing`, before any of your
+middlewares run.
 
 ## Subscribe to telemetry from one source
 

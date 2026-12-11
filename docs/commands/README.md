@@ -87,11 +87,11 @@ return Results.Json(result.Problem, statusCode: (int)result.Status);
 | [Handlers](features.md#handlers) | One handler per command via `ICommandHandler<TCommand>[, TResult]`, with optional `CommandHandlerBase` status factories and assert helpers. |
 | [Validation](features.md#validation) | Handler-side `ValidateAsync` with composable helpers, `[CallerArgumentExpression]` field capture, and automatic status precedence. |
 | [Cross-cutting middleware](features.md#cross-cutting-middleware) | Transactions, logging, authorization, retry as `IPipelineMiddleware<CommandContext>` on the shared pipeline. |
-| [Result transport and exceptions](features.md#result-transport-and-exceptions) | Return or throw failures; the exception middleware unwraps `OperationException` and synthesizes 500s. |
-| [Batch handling](features.md#batch-handling) | `SendBatchAsync` with an optional `IBatchCommandHandler` for atomic bulk writes. |
+| [Result transport and exceptions](features.md#result-transport-and-exceptions) | Return or throw failures; the exception middleware unwraps `OperationException` and turns other throws into 500s. A broken dispatch (no handler, no result) is a 500 with its own problem type. |
+| [Batch handling](features.md#batch-handling) | `SendBatchAsync` with an optional `IBatchCommandHandler` for atomic bulk writes; without one, every item is validated before any is handled, with errors keyed by item index. |
 | [Telemetry](features.md#telemetry) | An `Activity` per dispatch on the Commands-owned `ActivitySource`; zero-allocation when unsubscribed. |
 | [Cancellation](features.md#cancellation) | `CancellationToken` flows through every middleware and handler; cancellation propagates unchanged. |
-| [DI registration](features.md#di-registration) | `AddCommands()` + explicit `AddCommandHandler<...>()`; lazy routing and optional startup validation. |
+| [DI registration](features.md#di-registration) | `AddCommands()` + explicit `AddCommandHandler<...>()`; built-in middlewares always first, handlers looked up on first dispatch, optional startup validation. |
 
 ## Documentation
 

@@ -6,16 +6,20 @@ using Microsoft.EntityFrameworkCore.Storage;
 namespace Commands.WebApiSample.Infrastructure;
 
 /// <summary>
-/// Wraps every command dispatch in a database transaction. Commits when the
-/// command produces a successful <c>OperationResult</c>; rolls back on any
+/// Wraps every command dispatch in a database transaction: commits when the
+/// command produces a successful <c>OperationResult</c>, rolls back on any
 /// failure or thrown exception. Validation runs inside the router, so the
-/// transactional snapshot is in scope for both validation reads and the
-/// handler's writes — eliminating the TOCTOU window between them.
+/// transaction covers both the validation reads and the handler's writes.
 /// </summary>
+/// <remarks>
+/// A command dispatched from inside a handler runs in a savepoint of the outer
+/// transaction, so its failure undoes only its own writes. A savepoint rollback
+/// does not reset the entities EF Core tracks in memory.
+/// </remarks>
 internal sealed class TransactionMiddleware(NotesDbContext context, ILogger<TransactionMiddleware> logger)
     : IPipelineMiddleware<CommandContext>
 {
-    public async Task InvokeAsync(
+    public Task InvokeAsync(
         CommandContext commandContext,
         PipelineDelegate<CommandContext> next,
         CancellationToken cancellationToken)
@@ -23,10 +27,38 @@ internal sealed class TransactionMiddleware(NotesDbContext context, ILogger<Tran
         ArgumentNullException.ThrowIfNull(commandContext);
         ArgumentNullException.ThrowIfNull(next);
 
+        IDbContextTransaction? outer = context.Database.CurrentTransaction;
+        if (outer is null)
+        {
+            return RunInTransactionAsync(commandContext, next, cancellationToken);
+        }
+
+        if (outer.SupportsSavepoints)
+        {
+            return RunInSavepointAsync(outer, commandContext, next, cancellationToken);
+        }
+
+        // No savepoints: join the outer transaction, whose dispatch decides.
+        return next(commandContext, cancellationToken);
+    }
+
+    private async Task RunInTransactionAsync(
+        CommandContext commandContext,
+        PipelineDelegate<CommandContext> next,
+        CancellationToken cancellationToken)
+    {
         await using IDbContextTransaction transaction =
             await context.Database.BeginTransactionAsync(cancellationToken);
 
-        await next(commandContext, cancellationToken);
+        try
+        {
+            await next(commandContext, cancellationToken);
+        }
+        catch
+        {
+            await transaction.RollbackAsync(CancellationToken.None);
+            throw;
+        }
 
         if (commandContext.Result is { IsSuccess: true })
         {
@@ -34,11 +66,46 @@ internal sealed class TransactionMiddleware(NotesDbContext context, ILogger<Tran
         }
         else
         {
-            logger.LogInformation(
-                "Rolling back transaction for {CommandType}: status={Status}",
-                commandContext.CommandType.Name,
-                commandContext.Result?.Status);
+            LogRollback(commandContext);
             await transaction.RollbackAsync(cancellationToken);
         }
+    }
+
+    private async Task RunInSavepointAsync(
+        IDbContextTransaction transaction,
+        CommandContext commandContext,
+        PipelineDelegate<CommandContext> next,
+        CancellationToken cancellationToken)
+    {
+        var savepoint = "command_" + Guid.NewGuid().ToString("N");
+        await transaction.CreateSavepointAsync(savepoint, cancellationToken);
+
+        try
+        {
+            await next(commandContext, cancellationToken);
+        }
+        catch
+        {
+            await transaction.RollbackToSavepointAsync(savepoint, CancellationToken.None);
+            throw;
+        }
+
+        if (commandContext.Result is { IsSuccess: true })
+        {
+            await transaction.ReleaseSavepointAsync(savepoint, cancellationToken);
+        }
+        else
+        {
+            LogRollback(commandContext);
+            await transaction.RollbackToSavepointAsync(savepoint, cancellationToken);
+        }
+    }
+
+    private void LogRollback(CommandContext commandContext)
+    {
+        logger.LogInformation(
+            "Rolling back {CommandType}: status={Status}",
+            commandContext.CommandType.Name,
+            commandContext.Result?.Status);
     }
 }

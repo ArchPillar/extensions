@@ -25,7 +25,7 @@ ambitions, and a hard line about runtime reflection.
 - **`IBatchCommandHandler<TCommand>`** — opt in to bulk processing for a command type.
 - **`CommandHandlerBase<TCommand>`** / **`CommandHandlerBase<TCommand, TResult>`** — optional base classes with status factories (`Ok`, `NotFound`, `Conflict`, …) and assert helpers (`EnsureFound`, `Ensure`, `EnsureAuthorized`).
 - **`ICommandDispatcher`** — `SendAsync` and `SendBatchAsync`, always returning an `OperationResult`.
-- **Built-in middlewares** — telemetry and exception. Validation is part of the terminal so user middlewares (transactions, locks, retry) wrap both validation and the handler. Wired by `AddCommands()`.
+- **Built-in middlewares** — telemetry, exceptions, and dispatch validation, which ends a dispatch with no handler or an empty batch before your middlewares run. They always run first. Validation is part of the terminal so user middlewares (transactions, locks, retry) wrap both validation and the handler. Wired by `AddCommands()`.
 
 ## Quick start
 
@@ -63,7 +63,7 @@ services.AddPipelineMiddleware<CommandContext, TransactionMiddleware>();
 // Dispatch:
 OperationResult<Guid> result = await dispatcher.SendAsync(new CreateOrder("cust-1", 3));
 if (result.IsSuccess) return Results.Created($"/orders/{result.Value}", null);
-return Results.Json(result.Errors, statusCode: (int)result.Status);
+return Results.Json(result.Problem, statusCode: (int)result.Status);
 ```
 
 ## Telemetry

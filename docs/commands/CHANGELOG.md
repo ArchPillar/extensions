@@ -7,7 +7,68 @@ shifts that the type signatures alone don't reveal.
 
 ## Unreleased
 
+### Breaking changes
+
+- **Renamed the plumbing markers.** `IRequest` is now `IDispatchable`, and
+  the non-generic `IRequestHandler` marker is now `ICommandHandler`. Your
+  commands implement `ICommand` / `ICommand<TResult>` as before; only code
+  that named the markers directly changes.
+- **`CommandContext` constructors are internal.** Only the dispatcher
+  creates a context; middlewares receive it.
+- **`CommandContext.BatchResults` is removed.** An item-by-item batch now
+  composes its result in the router, so the per-item results are no
+  longer exposed on the context.
+- **The built-in `CommandActivityMiddleware` and `ExceptionMiddleware`
+  are internal**, and `AddCommands()` composes the pipeline itself: the
+  built-in middlewares run first whatever the registration order, then
+  your `IPipelineMiddleware<CommandContext>` registrations in order.
+  Calling Pipelines' `AddPipeline<CommandContext, …>()` after
+  `AddCommands()` replaces the composed pipeline and drops the built-ins.
+- **`Authenticate`, `Authorize` and `Conflict` no longer take or send the
+  condition's source text.** The `rule` parameter is gone; the failure
+  carries only your message.
+- **`SendBatchAsync` requires `TCommand : class`.** Both overloads gained
+  the `class` constraint.
+
 ### Behaviour changes
+
+- **A missing handler is a `command_handler_missing` failure.** A new
+  built-in dispatch validation middleware, after telemetry and the
+  exception middleware, finds the command's registration before your
+  middlewares run. No handler → a 500 with problem type
+  `command_handler_missing` (previously an `InvalidOperationException`
+  surfaced as a generic 500). When only a batch handler is registered,
+  the detail says the command handler is still required.
+- **A dispatch must end with a usable result.** A middleware that returns
+  without calling `next` and without setting `context.Result` produces a
+  500 `command_result_missing`; one that sets a success of the wrong type
+  produces a 500 `command_result_type_mismatch`. Failures of any shape
+  pass through. The dispatcher's synthesized "no result" 500s are gone.
+- **An `OperationException` carrying a success is an unhandled
+  exception** (a 500), instead of being returned as the result.
+- **An empty batch returns `Ok`**, or `Ok` with an empty list, without
+  running your middlewares or any handler (previously `NoContent` for the
+  no-result form). A batch whose command has no handler fails even
+  when empty.
+- **An item-by-item batch validates every item before handling any.**
+  Without a batch handler, each item's errors are collected on
+  `context.Validation` keyed by the item's index (`[2].field`, or `[2]`
+  for an error with no field), each item's validator sees only its own
+  errors, and no item is handled if any is invalid. Previously each item
+  was validated and handled in turn, stopping at the first invalid item
+  after earlier items were already handled.
+- **A handler failure in an item-by-item batch carries an `index`
+  extension** naming the failed item. Cancellation is checked before
+  each item.
+- **An item-by-item batch keeps the items' shared status.** On success
+  the batch reports the status every item returned (`Created` when every
+  item created something), or `Ok` when they differ.
+- **The batch is copied once.** `SendBatchAsync` copies the caller's list
+  before dispatching, so the batch handler receives a copy, and a `null`
+  item throws `ArgumentNullException` naming its index.
+- **`ValidateCommandRegistrations()` covers batch handlers.** It fails
+  when a batch handler is registered without its command handler, and
+  resolves every batch handler alongside its command handler.
 
 - **Batch dispatch now always runs through the pipeline as a single outer
   pass — including the no-batch-handler case.** Previously
@@ -17,8 +78,7 @@ shifts that the type signatures alone don't reveal.
   for instance, opened N transactions). It now constructs one batch
   `CommandContext` and runs the pipeline once; the router iterates the
   input list internally and calls the per-command
-  `ICommandHandler<TCommand>` for each item (validation then handler,
-  bailing on the first failure). One transaction wraps the whole
+  `ICommandHandler<TCommand>` for each item. One transaction wraps the whole
   batch, one activity records `command.batch.size`, and the exception
   middleware catches throws from across the batch.
 

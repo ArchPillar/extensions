@@ -20,43 +20,46 @@ Explicit non-goals:
 
 ## Conceptual model
 
-```
-                                ┌──────────────────────────────────────┐
-                                │ Pipeline<CommandContext>             │
-                                │                                      │
-   ICommandDispatcher ──► CommandContext  ──► [ CommandActivityMiddleware ]│
-                                │              ↓                       │
-                                │            [ ExceptionMiddleware ]   │
-                                │              ↓                       │
-                                │            [ user middlewares ]      │
-                                │              ↓ (e.g. transactions)   │
-                                │            [ CommandRouter ]         │
-                                │                ├─ ValidateAsync(...) │
-                                │                └─ HandleAsync(...)   │
-                                └──────────────────┬───────────────────┘
-                                                   │
-                                                   ▼
-                                  ICommandHandler<TCommand>[, TResult]
+```text
+                     ┌───────────────────────────────────────┐
+                     │ Pipeline<CommandContext>              │
+                     │                                       │
+ICommandDispatcher ──► [ CommandActivityMiddleware ]         │
+  (CommandContext)   │   ↓                                   │
+                     │ [ ExceptionMiddleware ]               │
+                     │   ↓                                   │
+                     │ [ DispatchValidationMiddleware ]      │
+                     │   ↓                                   │
+                     │ [ user middlewares ]                  │
+                     │   ↓ (e.g. transactions)               │
+                     │ [ CommandRouter ]                     │
+                     │     ├─ ValidateAsync(...)             │
+                     │     └─ HandleAsync(...)               │
+                     └───────────────────┬───────────────────┘
+                                         ▼
+                       ICommandHandler<TCommand[, TResult]>
 ```
 
-A single shared pipeline means cross-cutting middlewares (transactions, logging, authorization) are written once and apply to every command. Per-command targeting, when needed, happens via `if (context.Command is CreateOrder)` checks inside the middleware.
+A single shared pipeline means cross-cutting middlewares (transactions, logging, authorization) are written once and apply to every command. Per-command targeting, when needed, happens via `if (context.Command is CreateOrder)` checks inside the middleware. Only the dispatcher creates a `CommandContext`: its constructors are internal.
+
+The three built-in middlewares always run first, in this order, whether your middlewares are registered before or after `AddCommands()`. Telemetry wraps everything; the exception middleware turns throws from everything inside it into results; dispatch validation ends a dispatch that cannot or need not run before any of your middlewares (a transaction, say) does work for it.
 
 **Validation runs inside the router**, not as a separate middleware. This is deliberate: validation that touches storage ("is this order still cancellable?") needs to read on the same transactional snapshot the handler will write against. By running validation as the first thing the terminal handler does, every user-added wrapping middleware (a transaction, a unit-of-work, a retry-with-backoff, a distributed lock) is in scope for both the validation read and the handler's write — no TOCTOU race between them.
 
 ## Type tier
 
 ```csharp
-public interface IRequest;                              // base marker (plumbing)
-public interface ICommand : IRequest;                   // no result
-public interface ICommand<out TResult> : IRequest;      // with result
+public interface IDispatchable;                         // base marker (plumbing)
+public interface ICommand : IDispatchable;              // no result
+public interface ICommand<out TResult> : IDispatchable; // with result
 ```
 
 Handlers mirror it:
 
 ```csharp
-public interface IRequestHandler;                       // base marker (plumbing)
+public interface ICommandHandler;                       // base marker (plumbing)
 
-public interface ICommandHandler<in TCommand> : IRequestHandler
+public interface ICommandHandler<in TCommand> : ICommandHandler
     where TCommand : ICommand
 {
     Task ValidateAsync(TCommand command, IValidationContext context, CancellationToken cancellationToken)
@@ -65,7 +68,7 @@ public interface ICommandHandler<in TCommand> : IRequestHandler
     Task<OperationResult> HandleAsync(TCommand command, CancellationToken cancellationToken);
 }
 
-public interface ICommandHandler<in TCommand, TResult> : IRequestHandler
+public interface ICommandHandler<in TCommand, TResult> : ICommandHandler
     where TCommand : ICommand<TResult>
 {
     Task ValidateAsync(TCommand command, IValidationContext context, CancellationToken cancellationToken)
@@ -75,10 +78,10 @@ public interface ICommandHandler<in TCommand, TResult> : IRequestHandler
 }
 ```
 
-Optional batch handlers — separate from the single-command handler and self-contained: the batch handler owns both validation and processing for the batch.
+Optional batch handlers — separate from the single-command handler and self-contained: the batch handler owns both validation and processing for the batch. A batch handler is optional; the command handler is required, so a command type with only a batch handler cannot be dispatched.
 
 ```csharp
-public interface IBatchCommandHandler<in TCommand> : IRequestHandler
+public interface IBatchCommandHandler<in TCommand> : ICommandHandler
     where TCommand : ICommand
 {
     Task ValidateAsync(IReadOnlyList<TCommand> commands, IValidationContext validation, CancellationToken cancellationToken)
@@ -87,7 +90,7 @@ public interface IBatchCommandHandler<in TCommand> : IRequestHandler
     Task<OperationResult> HandleBatchAsync(IReadOnlyList<TCommand> commands, CancellationToken cancellationToken);
 }
 
-public interface IBatchCommandHandler<in TCommand, TResult> : IRequestHandler
+public interface IBatchCommandHandler<in TCommand, TResult> : ICommandHandler
     where TCommand : ICommand<TResult>
 {
     Task ValidateAsync(IReadOnlyList<TCommand> commands, IValidationContext validation, CancellationToken cancellationToken)
@@ -103,11 +106,11 @@ Validation is part of the handler interface so validation can load entities from
 
 `IValidationContext` accumulates `(field?, OperationError)` entries — each error carries its own `OperationStatus` (set by the validator) and structured `Extensions`. The **router** calls `ValidateAsync` before invoking the handler. When entries are present, the router converts them via `ValidationContextExtensions.ToFailureResult()` into an `OperationResult` whose `Problem.Errors` is keyed by field name (RFC 7807 `application/problem+json` shape) and whose `Status` follows precedence:
 
-```
+```text
 401 Unauthorized > 403 Forbidden > 404 NotFound > 409 Conflict > 412 PreconditionFailed > 400 BadRequest > 422 UnprocessableEntity
 ```
 
-so an authorization failure wins over an input-shape failure. Top-level (non-field) errors promote their `Type`/`Detail`/`Extensions` onto `Problem.Title`/`Detail`/`Extensions`.
+so an authorization failure wins over an input-shape failure. Top-level (non-field) errors promote their `Type`/`Detail`/`Extensions` onto `Problem.Type`/`Detail`/`Extensions`.
 
 `ValidationExtensions` provides composable helpers, each carrying its own default status:
 
@@ -115,14 +118,16 @@ so an authorization failure wins over an input-shape failure. Top-level (non-fie
 | --- | --- | --- | --- |
 | `NotNull` / `NotEmpty` / `NotBlank` | `BadRequest` | yes (via `[CallerArgumentExpression]`) | shape |
 | `Range` / `MaxLength` / `MinLength` / `Matches` | `BadRequest` | yes | shape; populates `Extensions` (`min`/`max`/`actual`/`pattern`/`length`) |
-| `Exists<T>` | `NotFound` | no | top-level — emits a non-field error so `Problem.Title`/`Detail` carry the message |
-| `Authenticate` | `Unauthorized` | — | top-level, captures rule expression |
+| `Exists<T>` | `NotFound` | no | top-level — emits a non-field error so `Problem.Type`/`Detail` carry the message |
+| `Authenticate` | `Unauthorized` | — | top-level |
 | `Authorize` | `Forbidden` | — | top-level |
 | `Conflict` | `Conflict` | — | top-level |
 | `Must` | `BadRequest` | optional | escape hatch |
 | `Require` | caller-supplied | optional | full escape hatch |
 
-All helpers return `IValidationContext` for chaining. The first parameter (the value being validated) becomes the field name automatically via `[CallerArgumentExpression]`.
+All helpers return `IValidationContext` for chaining. The first parameter (the value being validated) becomes the field name automatically via `[CallerArgumentExpression]`. The top-level helpers send only their message: the source text of the condition never reaches the caller.
+
+`context.Validation` belongs to the dispatch and accumulates across `next()` calls. A retry middleware should therefore retry on exceptions only — a validation failure is not transient, and a second pass would add its errors again.
 
 ### Validation and transactions
 
@@ -131,72 +136,105 @@ Validation often needs to check persisted state ("is this order still in cancell
 - A row read at validation time can be mutated before the handler's write, producing a TOCTOU race that turns a clean `OperationStatus.Conflict` into a generic 500 from a constraint violation.
 - Validation and the handler can read at different isolation levels, disagreeing about "the same operation."
 
-The router runs validation immediately before the handler, so any user-supplied wrapping middleware (transactions, unit-of-work, retry, distributed locks) is in scope for both halves. The trade-off: when validation fails the transaction was opened pointlessly. In practice that cost is rounding error compared to the cost of a TOCTOU bug, and `OperationException` short-circuits cleanly so the rollback path is fast.
+The router runs validation immediately before the handler, so any user-supplied wrapping middleware (transactions, unit-of-work, retry, distributed locks) is in scope for both halves. The trade-off: when validation fails the transaction was opened pointlessly. In practice that cost is rounding error compared to the cost of a TOCTOU bug, and `OperationException` short-circuits cleanly so the rollback path is fast. A dispatch that cannot run at all (no handler, empty batch) never reaches the transaction: dispatch validation ends it first.
+
+## Dispatch validation
+
+`DispatchValidationMiddleware` validates the dispatch itself, not the command. On the way in:
+
+1. It looks up the command type's registration. None → the dispatch ends with a 500 `command_handler_missing`. When only a batch handler is registered, the detail says the batch handler is optional and names the command handler interface to register (`ICommandHandler<TCommand>` or `ICommandHandler<TCommand, TResult>`).
+2. An empty batch has nothing to run → the dispatch ends with `Ok`, or `Ok` with an empty list for a result-bearing command. Neither your middlewares nor any handler run; the span is still recorded.
+3. Otherwise it attaches the registration to the context and calls `next`.
+
+On the way out it checks the result:
+
+- No result (a middleware returned without calling `next` and without setting `context.Result`) → a 500 `command_result_missing`.
+- A success whose type is not the command's result type (`OperationResult`, `OperationResult<TResult>`, or `OperationResult<IReadOnlyList<TResult>>` for a batch) → a 500 `command_result_type_mismatch`.
+- A failure of any shape passes unchanged.
+
+A throw skips the outbound check; the exception middleware outside it only ever writes failures, which always pass.
 
 ## Result transport and exceptions
 
 `CommandContext.Result` (`OperationResult?`) is the slot middlewares populate. The router writes the handler's return value; `ExceptionMiddleware` writes an `OperationResult` synthesized from any thrown exception:
 
-- `OperationException` (thrown via `throw OperationResult.NotFound(...)`) → its carried `Result` (with the `Problem` body intact).
+- `OperationException` carrying a failure (thrown via `throw OperationResult.NotFound(...)` or `Unwrap()`) → its carried `Result`, with the `Problem` body intact — even when it is an `OperationResult<TOther>` from a nested dispatch.
+- `OperationException` carrying a success → treated as an unhandled exception: `OperationResult.Failed(ex)`.
 - `OperationCanceledException` → re-thrown.
 - Any other exception → `OperationResult.Failed(ex)` (status 500, `Exception` captured at the top level, `Problem.Detail = ex.Message`).
 
-The dispatcher reads the slot once the pipeline completes. If the slot is still `null` (programmer error — middleware skipped without producing a result), the dispatcher synthesizes a 500.
+Dispatch validation guarantees the dispatcher a result whose success has the command's result type. The typed `SendAsync<TResult>` and `SendBatchAsync<TCommand, TResult>` return it through `WithResult<T>()`: a typed success as is, any failure lifted into the caller's result type.
 
-## Lazy routing
+## Registrations and the registry
 
-Each `AddCommandHandler<TCommand, THandler>` adds:
-- A typed `ICommandHandler<TCommand>` (or with-result) registration.
-- A singleton `CommandInvokerDescriptor` that captures `(commandType, validateDelegate, invokeDelegate)`. The delegates are static, capturing only the generic type parameters.
+Each `AddCommandHandler<TCommand[, TResult], THandler>` adds:
 
-The `CommandInvokerRegistry` stores the `IEnumerable<CommandInvokerDescriptor>` and a `ConcurrentDictionary<Type, CommandInvokerDescriptor?>`. On first lookup of a command type, the registry scans the enumeration; subsequent lookups hit the cache. This keeps host startup time proportional to commands actually dispatched.
+- The typed `ICommandHandler<TCommand[, TResult]>` service registration, with the lifetime you choose.
+- A singleton `CommandRegistration` (`CommandHandlerRegistration<TCommand[, TResult]>`): the command type's adapter. It resolves the handler and the optional batch handler, casts the untyped command or list back to `TCommand`, composes item-by-item batch results, and knows the result type a success must have. All generic types are closed at registration, so dispatch uses no reflection and stays AOT/trim-safe.
 
-`AddBatchCommandHandler<TCommand, THandler>` adds a `BatchInvokerEntry` alongside its typed handler registration. The registry composes the entry into the descriptor on first lookup.
+`AddBatchCommandHandler<TCommand[, TResult], THandler>` adds the typed batch handler service and a `BatchHandlerRegistration(CommandType, CommandHandlerType)` record. The batch handler is resolved through the command's `CommandRegistration`; the record exists so the missing-handler message and startup validation can name the command handler a batch-only registration still needs.
+
+`CommandRegistry` holds both enumerations. `TryGet(commandType)` scans the registrations on first lookup and caches the answer in a `ConcurrentDictionary`; when a command type is registered more than once, the last registration wins, as it does for services. Host startup stays proportional to the commands actually dispatched.
+
+`ValidateCommandRegistrations()` (extension on `IServiceProvider`) is the opt-in startup check. It fails when a batch handler is registered without its command handler (with the dispatch's wording), then resolves every command handler and batch handler from one fresh scope, so a missing constructor dependency surfaces at startup with the command type in the message.
 
 ## Batch dispatch
 
-`SendBatchAsync<TCommand[, TResult]>(commands)` returns a single `OperationResult` (or `OperationResult<IReadOnlyList<TResult>>` for the result-bearing form). Either the whole batch ran and succeeded, or it produced a single failure that aborted it.
+`SendBatchAsync<TCommand[, TResult]>(commands)` returns a single `OperationResult` (or `OperationResult<IReadOnlyList<TResult>>` for the result-bearing form). Either the whole batch ran and succeeded, or it produced a single failure that aborted it. `TCommand` is constrained to `class`.
 
-Every batch dispatch runs through `Pipeline<CommandContext>` exactly once — the dispatcher always constructs a `CommandContext` carrying the whole input array (`BatchCommands` populated, `Command` `null`). Wrapping middleware (transactions, retry, telemetry, exception) sees one outer pass covering the whole group regardless of how the items are processed; one transaction commits or rolls back the entire batch, one activity records `command.batch.size`, the exception middleware catches any throw from across it.
+The dispatcher copies the caller's list once into a `TCommand[]` (a `null` item throws `ArgumentNullException` naming its index), so the list cannot change under an async dispatch; the array is what the registration casts back to `IReadOnlyList<TCommand>`. Every non-empty batch runs through `Pipeline<CommandContext>` exactly once, with a `CommandContext` carrying the whole array (`BatchCommands` populated, `Command` `null`). Wrapping middleware (transactions, retry, telemetry, exception) sees one outer pass covering the whole group; one transaction commits or rolls back the entire batch, one activity records `command.batch.size`, the exception middleware catches any throw from across it.
 
 Inside the router, two paths are chosen by registration:
 
-- **Batch handler registered.** The router calls the batch handler's `ValidateAsync(IReadOnlyList<TCommand>, IValidationContext, …)`, and on success its `HandleBatchAsync(IReadOnlyList<TCommand>, …)`. The single-command `ICommandHandler<TCommand>.ValidateAsync` is *never* consulted on this path — the batch handler owns the rules. The handler is responsible for any per-item shape checks (typically by walking the list with index-keyed validator calls — the same `IValidationContext` accumulator surfaces them as field-keyed entries in the resulting `Problem.Errors`). All-or-nothing: if any validation entry was added, the handler is not invoked; the router writes the validation `OperationFailure` to `context.Result`. On success, the handler's return value is what the dispatcher hands back to the caller.
-- **No batch handler.** The router iterates the input list internally. For each item it calls the per-command `ICommandHandler<TCommand>.ValidateAsync` then `HandleAsync` to completion before moving on. The loop bails on the first failure (validation *or* handler) and writes it verbatim to `context.Result`. On full success the router stores the per-item `OperationResult`s on `context.BatchResults` and writes a generic `Ok` marker to `context.Result`; the typed dispatcher then composes the `IReadOnlyList<TResult>` success payload from those, while the no-result form just returns the `Ok`. Items already processed are not rolled back unless your wrapping middleware does it (e.g. a transaction middleware seeing the failed result).
+- **Batch handler registered.** The router calls the batch handler's `ValidateAsync(IReadOnlyList<TCommand>, IValidationContext, …)`, and on success its `HandleBatchAsync(IReadOnlyList<TCommand>, …)`. The single-command `ICommandHandler<TCommand>.ValidateAsync` is *never* consulted on this path — the batch handler owns the rules, including any per-item checks (typically with index-keyed field names on the shared `IValidationContext`). All-or-nothing: if any validation entry was added, the handler is not invoked and the validation failure is the result. On success, the handler's return value is the result.
+- **No batch handler.** The router resolves the command handler once and works in two passes:
+  1. **Validate every item.** Each item's `ValidateAsync` receives its own view of the dispatch's validation context: the validator sees only that item's errors, and each error lands on `context.Validation` keyed by the item's index — `[2].field`, or `[2]` for an error with no field. With every entry index-keyed, the failure has no top-level error: its `Problem.Type` is `validation` and every message is in `Problem.Errors`. Any error stops the batch before an item is handled.
+  2. **Handle every item.** Handling stops at the first failure, which is returned with an `index` extension naming the failed item. Items already handled are not rolled back unless your wrapping middleware does it (e.g. a transaction middleware seeing the failed result).
 
-`ValidateCommandRegistrations()` (extension on `IServiceProvider`) forces eager population — opt-in startup validation.
+  On full success the result's status is the one every item returned, or `Ok` when they differ; the result-bearing form carries every item's value in input order.
 
 ## Default DI registrations
 
-`AddCommands()` registers, in order:
+`AddCommands()` registers, with `TryAdd` so a second call changes nothing:
 
 | Lifetime | Registration |
 | --- | --- |
-| Singleton | `CommandInvokerRegistry` |
+| Singleton | `CommandRegistry` |
 | Scoped    | `ICommandDispatcher` → `CommandDispatcher` |
-| Scoped    | `Pipeline<CommandContext>` (via `AddPipeline<...>()`) |
-| Scoped    | `IPipelineHandler<CommandContext>` → `CommandRouter` |
-| Singleton | `IPipelineMiddleware<CommandContext>` → `CommandActivityMiddleware` |
-| Singleton | `IPipelineMiddleware<CommandContext>` → `ExceptionMiddleware` |
+| Singleton | `CommandActivityMiddleware` |
+| Singleton | `ExceptionMiddleware` |
+| Singleton | `DispatchValidationMiddleware` |
+| Scoped    | `CommandRouter` |
+| Scoped    | `Pipeline<CommandContext>`, composed explicitly |
 
-User-added middlewares append to the chain. The order is significant: telemetry wraps everything; the exception middleware catches throws from user middlewares, the router, validation, and the handler. Validation is **not** a middleware — it runs inside the router so user middlewares (transactions, locks, retry) wrap both validation and the handler.
+The pipeline is composed in `AddCommands`, not by registration order: the three built-in middlewares (registered as their concrete types, not as `IPipelineMiddleware<CommandContext>`), then every `IPipelineMiddleware<CommandContext>` you register, in registration order, then the router. Validation is **not** a middleware — it runs inside the router so user middlewares (transactions, locks, retry) wrap both validation and the handler.
+
+Calling Pipelines' `AddPipeline<CommandContext, …>()` after `AddCommands()` replaces the composed pipeline and drops the built-in middlewares. Add command middlewares with `AddPipelineMiddleware<CommandContext, TMiddleware>()` instead.
 
 ## Telemetry
 
-`CommandActivitySource.Name = "ArchPillar.Extensions.Commands"`. Activities are started by `CommandActivityMiddleware` on the Commands-owned `ActivitySource` so subscribers can opt in to command dispatches without also receiving every other pipeline's activities. The activity always carries `command.type` and, in batch dispatches, `command.batch.size`. Failures are recorded back onto the activity: when the inner `ExceptionMiddleware` absorbs a throw or the router writes a failure result, the activity middleware reads `context.Result` after the inner chain returns and marks the activity as `Error` with the failure detail (plus a `command.status` tag). When no listener is attached the middleware is a zero-allocation pass-through.
+`CommandActivitySource.Name = "ArchPillar.Extensions.Commands"`. Activities are started by `CommandActivityMiddleware` on the Commands-owned `ActivitySource` so subscribers can opt in to command dispatches without also receiving every other pipeline's activities. The activity always carries `command.type` and, in batch dispatches, `command.batch.size`. Failures are recorded back onto the activity: when the inner `ExceptionMiddleware` absorbs a throw, dispatch validation ends the dispatch, or the router writes a failure result, the activity middleware reads `context.Result` after the inner chain returns and marks the activity as `Error` with the failure detail (plus a `command.status` tag). A command dispatched from inside a handler gets its own activity, a child of the outer one. When no listener is attached the middleware is a zero-allocation pass-through.
 
 ## Cancellation
 
-`CancellationToken` flows through every middleware and into the handler. Cancellation exceptions are not converted to results — they propagate unchanged so the host can react.
+`CancellationToken` flows through every middleware and into the handler. Cancellation exceptions are not converted to results — they propagate unchanged so the host can react. An item-by-item batch checks the token before validating and before handling each item, so a cancelled batch stops before its next item.
 
 ## Error-handling rules
 
 - A handler may `return OperationResult.Failed(...)` or `throw OperationResult.Failed(...)`. Both produce the same outcome to the caller.
-- Throwing any non-`OperationException` exception produces `OperationResult.Failed(ex)` with status 500.
-- A missing handler registration produces `OperationResult.Failed(...)` at dispatch time; opt into startup validation to surface this earlier.
+- Throwing any non-`OperationException` exception, or an `OperationException` carrying a success, produces `OperationResult.Failed(ex)` with status 500.
+- A broken dispatch is a 500 with its own problem type:
+
+  | Problem type | Cause |
+  | --- | --- |
+  | `command_handler_missing` | No command handler is registered for the command type (the detail says so when only a batch handler is). |
+  | `command_result_missing` | A middleware returned without calling `next` and without setting `context.Result`. |
+  | `command_result_type_mismatch` | A middleware set `context.Result` to a success of the wrong type. |
+
+- Opt into `ValidateCommandRegistrations()` to surface missing handlers and dependencies at startup instead of at dispatch.
 
 ## What this library deliberately does not do
 
 - **No request/query types.** This library is command-only by design; introducing query types would push it toward a generic request dispatcher with a much broader surface — an explicit non-goal.
-- **No streams or generators.** Commands are unary. Streaming belongs in domain-specific code or in a Pulse channel.
+- **No streams or generators.** Commands are unary. Streaming belongs in domain-specific code.
 - **No `Send` overload that ignores the result.** Every dispatch produces an outcome; ignoring it is the caller's choice.
