@@ -1,7 +1,6 @@
-using ArchPillar.Extensions.Commands.Validation;
 using ArchPillar.Extensions.Operations;
 
-namespace ArchPillar.Extensions.Commands;
+namespace ArchPillar.Extensions.Commands.Validation;
 
 public class ValidationExtensionsTests
 {
@@ -114,6 +113,57 @@ public class ValidationExtensionsTests
         Assert.Null(entry.Field);
         Assert.Equal("forbidden", entry.Error.Type);
         Assert.Equal(OperationStatus.Forbidden, entry.Error.Status);
+    }
+
+    [Fact]
+    public void Authorize_FalseCondition_UsesFixedDetail()
+    {
+        var ctx = new ValidationContext();
+        const bool IsAdmin = false;
+
+        ctx.Authorize(IsAdmin);
+
+        ValidationEntry entry = Assert.Single(ctx.Entries);
+        Assert.Equal("Not authorized.", entry.Error.Detail);
+        Assert.Null(entry.Error.Extensions);
+    }
+
+    [Fact]
+    public void Authorize_Detail_OverridesTheDefault()
+    {
+        var ctx = new ValidationContext();
+
+        ctx.Authorize(false, "Only admins can archive notes.");
+
+        Assert.Equal("Only admins can archive notes.", Assert.Single(ctx.Entries).Error.Detail);
+    }
+
+    [Fact]
+    public void Authenticate_FalseCondition_HasNoExtensions()
+    {
+        var ctx = new ValidationContext();
+        const bool IsSignedIn = false;
+
+        ctx.Authenticate(IsSignedIn);
+
+        ValidationEntry entry = Assert.Single(ctx.Entries);
+        Assert.Equal("Authentication is required.", entry.Error.Detail);
+        Assert.Equal(OperationStatus.Unauthorized, entry.Error.Status);
+        Assert.Null(entry.Error.Extensions);
+    }
+
+    [Fact]
+    public void Conflict_FalseCondition_HasNoExtensions()
+    {
+        var ctx = new ValidationContext();
+        const bool IsDraft = false;
+
+        ctx.Conflict(IsDraft);
+
+        ValidationEntry entry = Assert.Single(ctx.Entries);
+        Assert.Equal("Conflict with current state.", entry.Error.Detail);
+        Assert.Equal(OperationStatus.Conflict, entry.Error.Status);
+        Assert.Null(entry.Error.Extensions);
     }
 
     [Fact]
