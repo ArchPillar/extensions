@@ -146,13 +146,11 @@ The router runs validation immediately before the handler, so any user-supplied 
 2. An empty batch has nothing to run → the dispatch ends with `Ok`, or `Ok` with an empty list for a result-bearing command. Neither your middlewares nor any handler run; the span is still recorded.
 3. Otherwise it attaches the registration to the context and calls `next`.
 
-On the way out it checks the result:
+With the registration attached, `context.Result` checks every value it is given. A failure of any shape is accepted. A success whose type is not the command's result type (`OperationResult`, `OperationResult<TResult>`, or `OperationResult<IReadOnlyList<TResult>>` for a batch) makes the setter throw an `OperationException` carrying the 500 `command_result_type_mismatch` failure. The bug surfaces at the middleware that wrote it; the user middlewares wrapping it see an exception, not a success, so a transaction rolls back; the exception middleware turns it back into the failure for the caller. Only user middlewares can write such a value: the router's results are typed by the handler interfaces, and the built-in middlewares write failures or a correctly typed empty-batch result.
 
-- No result (a middleware returned without calling `next` and without setting `context.Result`) → a 500 `command_result_missing`.
-- A success whose type is not the command's result type (`OperationResult`, `OperationResult<TResult>`, or `OperationResult<IReadOnlyList<TResult>>` for a batch) → a 500 `command_result_type_mismatch`.
-- A failure of any shape passes unchanged.
+On the way out, a dispatch with no result (a middleware returned without calling `next` and without setting `context.Result`) gets a 500 `command_result_missing`.
 
-A throw skips the outbound check; the exception middleware outside it only ever writes failures, which always pass.
+A known limit: a middleware that sets a wrong-typed success *outside* a transaction middleware, after that transaction committed, cannot undo the commit. The caller still gets the 500.
 
 ## Result transport and exceptions
 
@@ -163,7 +161,7 @@ A throw skips the outbound check; the exception middleware outside it only ever 
 - `OperationCanceledException` → re-thrown.
 - Any other exception → `OperationResult.Failed(ex)` (status 500, `Exception` captured at the top level, `Problem.Detail = ex.Message`).
 
-Dispatch validation guarantees the dispatcher a result whose success has the command's result type. The typed `SendAsync<TResult>` and `SendBatchAsync<TCommand, TResult>` return it through `WithResult<T>()`: a typed success as is, any failure lifted into the caller's result type.
+Dispatch validation and the `Result` setter guarantee the dispatcher a result whose success has the command's result type. The typed `SendAsync<TResult>` and `SendBatchAsync<TCommand, TResult>` return it through `WithResult<T>()`: a typed success as is, any failure lifted into the caller's result type.
 
 ## Registrations and the registry
 

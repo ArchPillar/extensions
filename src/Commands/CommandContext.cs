@@ -89,11 +89,33 @@ public sealed class CommandContext : IPipelineContext
     /// A middleware that ends the dispatch early sets this slot. A failure of
     /// any shape is accepted; a success must have the command's result type:
     /// an <see cref="OperationResult{TValue}"/> of the command's result for a
-    /// result-bearing command, of a read-only list of them for its batch. A
-    /// dispatch that ends with no result, or with a success of the wrong type,
-    /// fails with a 500.
+    /// result-bearing command, of a read-only list of them for its batch.
+    /// Setting a success of the wrong type throws at once, so the middlewares
+    /// wrapping yours see an exception rather than a success (a transaction
+    /// rolls back), and the caller gets a 500 with problem type
+    /// <c>command_result_type_mismatch</c>. A dispatch that ends with no
+    /// result fails with a 500 <c>command_result_missing</c>.
     /// </remarks>
-    public OperationResult? Result { get; set; }
+    /// <exception cref="OperationException">
+    /// Thrown when the value is a success whose type is not the command's
+    /// result type; it carries the <c>command_result_type_mismatch</c> failure.
+    /// </exception>
+    public OperationResult? Result
+    {
+        get;
+        set
+        {
+            if (value is not null && Registration is { } registration && !registration.IsExpectedResult(value, IsBatch))
+            {
+                throw new OperationException(DispatchFailures.ResultTypeMismatch(
+                    CommandType,
+                    registration.ExpectedResultType(IsBatch),
+                    value.GetType()));
+            }
+
+            field = value;
+        }
+    }
 
     // Set by DispatchValidationMiddleware before the user middlewares run; the
     // router dispatches through it.

@@ -41,9 +41,12 @@ shifts that the type signatures alone don't reveal.
   the detail says the command handler is still required.
 - **A dispatch must end with a usable result.** A middleware that returns
   without calling `next` and without setting `context.Result` produces a
-  500 `command_result_missing`; one that sets a success of the wrong type
-  produces a 500 `command_result_type_mismatch`. Failures of any shape
-  pass through. The dispatcher's synthesized "no result" 500s are gone.
+  500 `command_result_missing`. Setting `context.Result` to a success of
+  the wrong type throws an `OperationException` at once, so the
+  middlewares wrapping the writer see an exception (a transaction rolls
+  back), and the caller gets a 500 `command_result_type_mismatch`.
+  Failures of any shape pass through. The dispatcher's synthesized "no
+  result" 500s are gone.
 - **An `OperationException` carrying a success is an unhandled
   exception** (a 500), instead of being returned as the result.
 - **An empty batch returns `Ok`**, or `Ok` with an empty list, without

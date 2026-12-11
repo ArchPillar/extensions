@@ -51,8 +51,9 @@ internal sealed class CommandDispatcher : ICommandDispatcher
         return result.WithResult<IReadOnlyList<TResult>>();
     }
 
-    // DispatchValidationMiddleware guarantees a result whose success has the
-    // command's result type, so the typed overloads only lift failures.
+    // Every dispatch ends with a result (DispatchValidationMiddleware fills in
+    // a missing one), and CommandContext.Result rejects a success of the wrong
+    // type where it is set, so the typed overloads only lift failures.
     private async Task<OperationResult> RunAsync(CommandContext context, CancellationToken cancellationToken)
     {
         await _pipeline.ExecuteAsync(context, cancellationToken).ConfigureAwait(false);

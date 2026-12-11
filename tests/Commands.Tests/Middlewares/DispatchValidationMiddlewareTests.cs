@@ -212,6 +212,54 @@ public class DispatchValidationMiddlewareTests
     }
 
     [Fact]
+    public async Task SendAsyncOfTResult_InnerMiddlewareSetsWrongTypedSuccess_OuterMiddlewareRollsBackAsync()
+    {
+        var log = new DispatchLog();
+        using IHost host = CommandsTestHost.Create(services =>
+        {
+            services.AddSingleton(log);
+            services.AddPipelineMiddleware<CommandContext, TransactionLikeMiddleware>();
+            services.AddPipelineMiddleware<CommandContext, UntypedSuccessMiddleware>();
+            services.AddCommandHandler<CreateThing, Guid, CreateThingHandler>();
+        });
+
+        OperationResult<Guid> result = await host.DispatchAsync(dispatcher => dispatcher.SendAsync(new CreateThing()));
+
+        Assert.Equal("command_result_type_mismatch", result.Problem?.Type);
+        Assert.Equal(["rollback"], log.TransactionOutcomes);
+    }
+
+    [Fact]
+    public async Task SendAsyncOfTResult_MiddlewareSetsTypedSuccess_PassesItThroughAsync()
+    {
+        using IHost host = CommandsTestHost.Create(services =>
+        {
+            services.AddPipelineMiddleware<CommandContext, TypedSuccessMiddleware>();
+            services.AddCommandHandler<CreateThing, Guid, CreateThingHandler>();
+        });
+
+        OperationResult<Guid> result = await host.DispatchAsync(dispatcher => dispatcher.SendAsync(new CreateThing()));
+
+        Assert.Equal(OperationStatus.Ok, result.Status);
+        Assert.Equal(TypedSuccessMiddleware.Id, result.Value);
+    }
+
+    [Fact]
+    public async Task SendBatchAsyncOfTResult_MiddlewareSetsTypedSuccess_PassesItThroughAsync()
+    {
+        using IHost host = CommandsTestHost.Create(services =>
+        {
+            services.AddPipelineMiddleware<CommandContext, TypedSuccessMiddleware>();
+            services.AddCommandHandler<CreateThing, Guid, CreateThingHandler>();
+        });
+
+        OperationResult<IReadOnlyList<Guid>> result = await host.DispatchAsync(dispatcher => dispatcher.SendBatchAsync<CreateThing, Guid>([new()]));
+
+        Assert.Equal(OperationStatus.Ok, result.Status);
+        Assert.Equal([TypedSuccessMiddleware.Id], result.Value);
+    }
+
+    [Fact]
     public async Task SendAsyncOfTResult_MiddlewareShortCircuitsWithFailure_PassesItThroughAsync()
     {
         using IHost host = CommandsTestHost.Create(services =>
@@ -413,6 +461,47 @@ public class DispatchValidationMiddlewareTests
         public int MiddlewareCalls { get; set; }
 
         public int BatchHandlerCalls { get; set; }
+
+        public List<string> TransactionOutcomes { get; } = [];
+    }
+
+    // Commits on a successful result, rolls back on a failure or an exception,
+    // the way a transaction middleware decides.
+    private sealed class TransactionLikeMiddleware(DispatchLog log) : IPipelineMiddleware<CommandContext>
+    {
+        public async Task InvokeAsync(CommandContext context, PipelineDelegate<CommandContext> next, CancellationToken cancellationToken = default)
+        {
+            try
+            {
+                await next(context, cancellationToken);
+            }
+            catch
+            {
+                log.TransactionOutcomes.Add("rollback");
+                throw;
+            }
+
+            log.TransactionOutcomes.Add(context.Result is { IsSuccess: true } ? "commit" : "rollback");
+        }
+    }
+
+    private sealed class TypedSuccessMiddleware : IPipelineMiddleware<CommandContext>
+    {
+        public static readonly Guid Id = new("6f1c2b3a-0000-4000-8000-000000000001");
+
+        public Task InvokeAsync(CommandContext context, PipelineDelegate<CommandContext> next, CancellationToken cancellationToken = default)
+        {
+            if (context.IsBatch)
+            {
+                context.Result = OperationResult.Ok<IReadOnlyList<Guid>>([Id]);
+            }
+            else
+            {
+                context.Result = OperationResult.Ok(Id);
+            }
+
+            return Task.CompletedTask;
+        }
     }
 
     private sealed class CountingMiddleware(DispatchLog log) : IPipelineMiddleware<CommandContext>
