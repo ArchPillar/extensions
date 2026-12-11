@@ -61,8 +61,13 @@ public static class ServiceCollectionExtensions
     /// <param name="services">The service collection.</param>
     /// <param name="lifetime">Lifetime for <typeparamref name="THandler"/>. Defaults to <see cref="ServiceLifetime.Scoped"/>.</param>
     /// <returns>The service collection, for chaining.</returns>
+    /// <exception cref="InvalidOperationException">
+    /// Thrown when <typeparamref name="TCommand"/> implements more than one of
+    /// <see cref="ICommand"/> and <see cref="ICommand{TResult}"/>: a command
+    /// type is one command with one handler.
+    /// </exception>
     public static IServiceCollection AddCommandHandler<
-        TCommand,
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.Interfaces)] TCommand,
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] THandler>(
         this IServiceCollection services,
         ServiceLifetime lifetime = ServiceLifetime.Scoped)
@@ -70,6 +75,7 @@ public static class ServiceCollectionExtensions
         where THandler : class, ICommandHandler<TCommand>
     {
         ArgumentNullException.ThrowIfNull(services);
+        CommandInterfaces.EnsureSingle(typeof(TCommand));
 
         services.Add(ServiceDescriptor.Describe(
             typeof(ICommandHandler<TCommand>),
@@ -90,8 +96,13 @@ public static class ServiceCollectionExtensions
     /// <param name="services">The service collection.</param>
     /// <param name="lifetime">Lifetime for <typeparamref name="THandler"/>. Defaults to <see cref="ServiceLifetime.Scoped"/>.</param>
     /// <returns>The service collection, for chaining.</returns>
+    /// <exception cref="InvalidOperationException">
+    /// Thrown when <typeparamref name="TCommand"/> implements more than one of
+    /// <see cref="ICommand"/> and <see cref="ICommand{TResult}"/>: a command
+    /// type is one command with one handler.
+    /// </exception>
     public static IServiceCollection AddCommandHandler<
-        TCommand,
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.Interfaces)] TCommand,
         TResult,
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] THandler>(
         this IServiceCollection services,
@@ -100,6 +111,7 @@ public static class ServiceCollectionExtensions
         where THandler : class, ICommandHandler<TCommand, TResult>
     {
         ArgumentNullException.ThrowIfNull(services);
+        CommandInterfaces.EnsureSingle(typeof(TCommand));
 
         services.Add(ServiceDescriptor.Describe(
             typeof(ICommandHandler<TCommand, TResult>),

@@ -218,6 +218,62 @@ public class ServiceCollectionExtensionsTests
         Assert.Same(host.Services, host.Services.ValidateCommandRegistrations());
     }
 
+    [Fact]
+    public void AddCommandHandler_CommandIsAlsoAnotherCommand_Throws()
+    {
+        var services = new ServiceCollection();
+
+        InvalidOperationException exception = Assert.Throws<InvalidOperationException>(
+            () => services.AddCommandHandler<TwoFaced, Guid, TwoFacedHandler>());
+
+        Assert.Contains(typeof(TwoFaced).FullName!, exception.Message);
+        Assert.Contains("ICommand and ICommand<Guid>", exception.Message);
+    }
+
+    [Fact]
+    public void AddCommandHandler_NoResultRegistrationOfACommandThatIsAlsoAnother_Throws()
+    {
+        var services = new ServiceCollection();
+
+        InvalidOperationException exception = Assert.Throws<InvalidOperationException>(
+            () => services.AddCommandHandler<TwoFaced, TwoFacedNoResultHandler>());
+
+        Assert.Contains("ICommand and ICommand<Guid>", exception.Message);
+    }
+
+    [Fact]
+    public void AddCommandHandler_CommandWithTwoResultTypes_Throws()
+    {
+        var services = new ServiceCollection();
+
+        InvalidOperationException exception = Assert.Throws<InvalidOperationException>(
+            () => services.AddCommandHandler<TwoResults, int, TwoResultsHandler>());
+
+        Assert.Contains("ICommand<Int32> and ICommand<String>", exception.Message);
+    }
+
+    private sealed record TwoFaced : ICommand, ICommand<Guid>;
+
+    private sealed class TwoFacedHandler : ICommandHandler<TwoFaced, Guid>
+    {
+        public Task<OperationResult<Guid>> HandleAsync(TwoFaced command, CancellationToken cancellationToken)
+            => Task.FromResult(OperationResult.Ok(Guid.NewGuid()));
+    }
+
+    private sealed class TwoFacedNoResultHandler : ICommandHandler<TwoFaced>
+    {
+        public Task<OperationResult> HandleAsync(TwoFaced command, CancellationToken cancellationToken)
+            => Task.FromResult(OperationResult.NoContent());
+    }
+
+    private sealed record TwoResults : ICommand<int>, ICommand<string>;
+
+    private sealed class TwoResultsHandler : ICommandHandler<TwoResults, int>
+    {
+        public Task<OperationResult<int>> HandleAsync(TwoResults command, CancellationToken cancellationToken)
+            => Task.FromResult(OperationResult.Ok(1));
+    }
+
     private sealed class MissingDependency;
 
     private sealed class BrokenHandler(MissingDependency dependency) : CommandHandlerBase<CompositionProbe>

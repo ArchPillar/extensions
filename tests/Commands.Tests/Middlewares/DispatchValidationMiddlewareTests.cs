@@ -212,6 +212,21 @@ public class DispatchValidationMiddlewareTests
     }
 
     [Fact]
+    public async Task SendAsyncOfTResult_MismatchOnAResultNestedInAGenericType_NamesItAsync()
+    {
+        using IHost host = CommandsTestHost.Create(services =>
+        {
+            services.AddPipelineMiddleware<CommandContext, UntypedSuccessMiddleware>();
+            services.AddCommandHandler<FetchBoxItem, Box<int>.Item, FetchBoxItemHandler>();
+        });
+
+        OperationResult<Box<int>.Item> result = await host.DispatchAsync(dispatcher => dispatcher.SendAsync(new FetchBoxItem()));
+
+        Assert.Equal("command_result_type_mismatch", result.Problem?.Type);
+        Assert.Contains("OperationResult<Item>", result.Problem?.Detail);
+    }
+
+    [Fact]
     public async Task SendAsyncOfTResult_InnerMiddlewareSetsWrongTypedSuccess_OuterMiddlewareRollsBackAsync()
     {
         var log = new DispatchLog();
@@ -454,6 +469,24 @@ public class DispatchValidationMiddlewareTests
 
         public override Task<OperationResult> HandleAsync(Inner command, CancellationToken cancellationToken)
             => Accepted();
+    }
+
+    // Its Item is generic through Box (it carries Box's type argument) but has
+    // no backtick arity of its own.
+    private sealed class Box<T>
+    {
+        public sealed class Item
+        {
+            public T? Content { get; init; }
+        }
+    }
+
+    private sealed record FetchBoxItem : ICommand<Box<int>.Item>;
+
+    private sealed class FetchBoxItemHandler : ICommandHandler<FetchBoxItem, Box<int>.Item>
+    {
+        public Task<OperationResult<Box<int>.Item>> HandleAsync(FetchBoxItem command, CancellationToken cancellationToken)
+            => Task.FromResult(OperationResult.Ok(new Box<int>.Item { Content = 1 }));
     }
 
     private sealed class DispatchLog

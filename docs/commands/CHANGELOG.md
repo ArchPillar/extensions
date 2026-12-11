@@ -9,6 +9,14 @@ shifts that the type signatures alone don't reveal.
 
 ### Breaking changes
 
+- **A command type must be exactly one command.** `AddCommandHandler`
+  throws `InvalidOperationException` when the command type implements
+  more than one of `ICommand` and `ICommand<TResult>` (for example both,
+  or `ICommand<int>` and `ICommand<string>`). `TCommand` gains
+  `[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.Interfaces)]`
+  on both `AddCommandHandler` overloads, so your own generic wrapper
+  around `AddCommandHandler<T, …>` gets IL2091 until it annotates its `T`
+  the same way.
 - **Renamed the plumbing markers.** `IRequest` is now `IDispatchable`, and
   the non-generic `IRequestHandler` marker is now `ICommandHandler`. Your
   commands implement `ICommand` / `ICommand<TResult>` as before; only code

@@ -459,6 +459,11 @@ type twice is allowed: the last registration wins, as it does for services. A
 batch handler is optional, but needs the command handler for the same command
 type.
 
+A command type is one command with one handler, so it implements exactly one of
+`ICommand` and `ICommand<TResult>`. `AddCommandHandler` throws
+`InvalidOperationException` for a type that implements two, naming them; split
+it into separate command types.
+
 ### Startup validation
 
 By default a registered handler that cannot be constructed surfaces on first

@@ -20,7 +20,7 @@ internal static class DispatchFailures
     public static string CommandHandlerRequired(BatchHandlerRegistration batchHandler)
     {
         return $"{batchHandler.CommandType.FullName} has a batch handler but no command handler. The batch handler is optional; "
-            + $"the command handler is required: register {Describe(batchHandler.CommandHandlerType)} with AddCommandHandler.";
+            + $"the command handler is required: register {TypeNames.Describe(batchHandler.CommandHandlerType)} with AddCommandHandler.";
     }
 
     public static OperationFailure ResultMissing(Type commandType)
@@ -35,7 +35,7 @@ internal static class DispatchFailures
     {
         return Build(
             "command_result_type_mismatch",
-            $"The dispatch of {commandType.FullName} ended with {Describe(actual)} where {Describe(expected)} was expected: "
+            $"The dispatch of {commandType.FullName} was given {TypeNames.Describe(actual)} where {TypeNames.Describe(expected)} was expected: "
                 + "a middleware set CommandContext.Result to a result of the wrong type.");
     }
 
@@ -46,17 +46,5 @@ internal static class DispatchFailures
             type,
             OperationStatus.InternalServerError.Title(),
             detail);
-    }
-
-    // A generic type as it reads in C#: OperationResult<IReadOnlyList<Guid>>.
-    private static string Describe(Type type)
-    {
-        if (!type.IsGenericType)
-        {
-            return type.Name;
-        }
-
-        var name = type.Name[..type.Name.IndexOf('`')];
-        return $"{name}<{string.Join(", ", type.GetGenericArguments().Select(Describe))}>";
     }
 }

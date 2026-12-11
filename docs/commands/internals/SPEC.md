@@ -54,6 +54,8 @@ public interface ICommand : IDispatchable;              // no result
 public interface ICommand<out TResult> : IDispatchable; // with result
 ```
 
+A command type is one command with one handler: it implements exactly one of `ICommand` and `ICommand<TResult>`. `AddCommandHandler` enforces it at registration (`GetInterfaces()` on `TCommand`, annotated `[DynamicallyAccessedMembers(Interfaces)]`, so it stays trim-safe; nothing runs at dispatch) and throws `InvalidOperationException` naming the interfaces, sorted. The batch registrations need no check of their own: a batch is only dispatchable for a command type that also has its command handler.
+
 Handlers mirror it:
 
 ```csharp
