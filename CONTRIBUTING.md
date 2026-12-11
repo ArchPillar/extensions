@@ -5,7 +5,7 @@ Thanks for your interest in contributing! This is a small personal project, so t
 ## Getting Started
 
 1. Fork the repository and clone your fork
-2. Make sure you have the [.NET 10 SDK](https://dotnet.microsoft.com/download) installed (the build also targets .NET 8 and 9)
+2. Make sure you have the [.NET 10 SDK](https://dotnet.microsoft.com/download) installed (the published packages also target .NET 9)
 3. Run the build and tests to verify your setup:
 
 ```bash

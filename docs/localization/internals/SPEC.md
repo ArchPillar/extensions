@@ -51,7 +51,7 @@ with no translation files still runs correctly.
   deliberately-accepted piece of global state (D-I); there is no other.
 - **`IStringLocalizer` is interop, not a source.** It resolves at runtime through the adapter but is
   never an extraction source — its keys carry no in-code default to harvest.
-- **Nothing before .NET 8.** No .NET Framework, no `netstandard` for consumers (the Roslyn host
+- **Nothing before .NET 9.** No .NET Framework, no `netstandard` for consumers (the Roslyn host
   components are `netstandard2.0` only because the compiler requires it).
 
 ## Conceptual model

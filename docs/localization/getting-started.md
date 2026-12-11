@@ -15,7 +15,7 @@ Referencing the package also activates the analyzer and the source generator —
 
 The analyzer and generator are built against a modern Roslyn, so the **build** needs a recent .NET SDK —
 roughly **.NET SDK 9.0.3xx or newer** (Visual Studio 17.14+, or any .NET 10 SDK). This is independent of
-your *target framework*: a project targeting `net8.0` builds fine, it just has to be built with a new
+your *target framework*: a project targeting `net9.0` builds fine, it just has to be built with a new
 enough SDK. On an older SDK the package still restores and the runtime still works, but **extraction and
 the analyzer silently do nothing** — no template is generated and no `APL` diagnostics appear. If your
 keys are not being extracted, check `dotnet --version` first.

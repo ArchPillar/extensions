@@ -8,7 +8,7 @@ Add the NuGet package to your project:
 dotnet add package ArchPillar.Extensions.Mapper
 ```
 
-> Requires .NET 9 and C# 13.
+> Targets .NET 9 and 10 (C# 13 or later).
 
 For EF Core projection there is nothing extra to install — `Project(mapper)` works against any LINQ provider. The optional companion package adds direct mapper calls inside hand-written queries and flat SQL `CASE` for enums:
 
