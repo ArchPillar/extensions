@@ -39,9 +39,8 @@ public sealed class IdFactoryTests
         Assert.Equal(default, Id<User>.Empty);
     }
 
-#if NET9_0_OR_GREATER
     [Fact]
-    public void New_OnNet9OrLater_CreatesVersion7Guid()
+    public void New_CreatesVersion7Guid()
     {
         var id = Id<User>.New();
         // "D" format: xxxxxxxx-xxxx-Vxxx-xxxx-xxxxxxxxxxxx
@@ -50,12 +49,11 @@ public sealed class IdFactoryTests
     }
 
     [Fact]
-    public void New_OnNet9OrLater_SuccessiveIdsAreSortable()
+    public void New_SuccessiveIdsAreSortable()
     {
         var a = Id<User>.New();
         System.Threading.Thread.Sleep(2);
         var b = Id<User>.New();
         Assert.True(a.CompareTo(b) < 0, "v7 GUIDs should sort in creation order");
     }
-#endif
 }
