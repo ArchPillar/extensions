@@ -15,10 +15,16 @@ namespace ArchPillar.Extensions.Commands;
 public static class ServiceCollectionExtensions
 {
     /// <summary>
-    /// Registers the command dispatcher and its shared pipeline. Built-in
-    /// middlewares (telemetry, exception) are added in the order the
-    /// dispatcher expects.
+    /// Registers the command dispatcher and its pipeline: the built-in
+    /// telemetry and exception middlewares first, then every
+    /// <see cref="IPipelineMiddleware{T}"/> of <see cref="CommandContext"/>
+    /// you register, in registration order, then the handler.
     /// </summary>
+    /// <remarks>
+    /// The built-in middlewares run first whether your middlewares are
+    /// registered before or after this call, so their exceptions become
+    /// results and their work is part of the dispatch's span.
+    /// </remarks>
     /// <param name="services">The service collection.</param>
     /// <returns>The service collection, for chaining.</returns>
     public static IServiceCollection AddCommands(this IServiceCollection services)
@@ -27,16 +33,16 @@ public static class ServiceCollectionExtensions
 
         services.TryAddSingleton<CommandInvokerRegistry>();
         services.TryAddScoped<ICommandDispatcher, CommandDispatcher>();
-
-        // Shared pipeline: terminal handler is the router. The router runs
-        // both validation and the handler, so user-added middlewares
-        // (transactions, unit-of-work, retry, …) wrap both consistently.
-        // Middlewares are contributed via TryAddEnumerable so duplicate
-        // registrations are no-ops.
-        services.AddPipeline<CommandContext, CommandRouter>();
-
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<IPipelineMiddleware<CommandContext>, CommandActivityMiddleware>());
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<IPipelineMiddleware<CommandContext>, ExceptionMiddleware>());
+        services.TryAddSingleton<CommandActivityMiddleware>();
+        services.TryAddSingleton<ExceptionMiddleware>();
+        services.TryAddScoped<CommandRouter>();
+        services.TryAddScoped(static services => new Pipeline<CommandContext>(
+            services.GetRequiredService<CommandRouter>(),
+            [
+                services.GetRequiredService<CommandActivityMiddleware>(),
+                services.GetRequiredService<ExceptionMiddleware>(),
+                .. services.GetServices<IPipelineMiddleware<CommandContext>>(),
+            ]));
 
         return services;
     }

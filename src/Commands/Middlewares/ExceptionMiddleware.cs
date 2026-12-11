@@ -3,19 +3,11 @@ using ArchPillar.Extensions.Operations;
 
 namespace ArchPillar.Extensions.Commands.Middlewares;
 
-/// <summary>
-/// Catches exceptions thrown from downstream middleware and the handler.
-/// <see cref="OperationException"/> is unwrapped back into its carried
-/// <see cref="OperationResult"/>; any other exception becomes
-/// <see cref="OperationStatus.InternalServerError"/>.
-/// </summary>
-/// <remarks>
-/// Cancellation (<see cref="OperationCanceledException"/>) is left to
-/// propagate — it is not an application-level outcome.
-/// </remarks>
-public sealed class ExceptionMiddleware : IPipelineMiddleware<CommandContext>
+// Turns exceptions from later middlewares and the handler into results: an
+// OperationException gives back the result it carries, any other exception a
+// 500. Cancellation propagates; it is not an outcome.
+internal sealed class ExceptionMiddleware : IPipelineMiddleware<CommandContext>
 {
-    /// <inheritdoc/>
     public async Task InvokeAsync(
         CommandContext context,
         PipelineDelegate<CommandContext> next,

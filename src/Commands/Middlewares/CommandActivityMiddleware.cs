@@ -3,21 +3,11 @@ using ArchPillar.Extensions.Pipelines;
 
 namespace ArchPillar.Extensions.Commands.Middlewares;
 
-/// <summary>
-/// Starts an <see cref="Activity"/> on the Commands-specific
-/// <see cref="CommandActivitySource"/> for every dispatch. Subscribers
-/// (OpenTelemetry, raw <see cref="ActivityListener"/>) reference
-/// <see cref="CommandActivitySource.Name"/> to opt in.
-/// </summary>
-/// <remarks>
-/// Mirrors the design of <see cref="ActivityMiddleware{T}"/> from
-/// ArchPillar.Extensions.Pipelines but uses the Commands-owned
-/// <see cref="ActivitySource"/> so that subscribers can listen to command
-/// dispatches without also receiving every other pipeline's activities.
-/// </remarks>
-public sealed class CommandActivityMiddleware : IPipelineMiddleware<CommandContext>
+// Starts an Activity on the Commands-owned CommandActivitySource for every
+// dispatch, so subscribers can listen to command dispatches without also
+// receiving every other pipeline's activities. Records failures from the result.
+internal sealed class CommandActivityMiddleware : IPipelineMiddleware<CommandContext>
 {
-    /// <inheritdoc/>
     public Task InvokeAsync(
         CommandContext context,
         PipelineDelegate<CommandContext> next,
