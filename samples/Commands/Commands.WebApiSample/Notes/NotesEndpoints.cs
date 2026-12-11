@@ -76,6 +76,19 @@ internal static class NotesEndpoints
             return result.IsSuccess ? Results.NoContent() : result.ToProblemResult();
         });
 
+        // Nested dispatch — CopyNote's handler dispatches CreateNote, which runs
+        // in a savepoint of CopyNote's transaction.
+        group.MapPost("/{id:guid}/copy", async (
+            Guid id,
+            ICommandDispatcher dispatcher,
+            CancellationToken cancellationToken) =>
+        {
+            OperationResult<Guid> result = await dispatcher.SendAsync(new CopyNote(id), cancellationToken);
+            return result.IsSuccess
+                ? Results.Created($"/notes/{result.Value}", new { id = result.Value })
+                : result.ToProblemResult();
+        });
+
         // Batch — atomic. Either all succeed (returning the list of new IDs)
         // or the whole batch is rejected with a single problem response.
         group.MapPost("/batch", async (

@@ -103,4 +103,4 @@ return Results.Json(result.Problem, statusCode: (int)result.Status);
 ## Samples
 
 - [samples/Commands/Commands.HostSample](../../samples/Commands/Commands.HostSample/) — a `Microsoft.Extensions.Hosting` console app dispatching a result-bearing and a no-result command, with validation, the `throw OperationResult` path, telemetry, and an optional batch handler.
-- [samples/Commands/Commands.WebApiSample](../../samples/Commands/Commands.WebApiSample/) — an ASP.NET Core Minimal-API Notes service with EF Core (SQLite in-memory), a `TransactionMiddleware`, batching, and telemetry wired up.
+- [samples/Commands/Commands.WebApiSample](../../samples/Commands/Commands.WebApiSample/) — an ASP.NET Core Minimal-API Notes service with EF Core (SQLite in-memory), a nested-safe `TransactionMiddleware` with a nested dispatch, batching, and telemetry wired up.

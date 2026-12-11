@@ -226,7 +226,8 @@ internal sealed class TransactionMiddleware(NotesDbContext context) : IPipelineM
         PipelineDelegate<CommandContext> next,
         CancellationToken cancellationToken)
     {
-        var savepoint = "command_" + Guid.NewGuid().ToString("N");
+        // Unique per nesting level, and within SQL Server's 32-character limit.
+        var savepoint = "command_" + Guid.NewGuid().ToString("N")[..24];
         await transaction.CreateSavepointAsync(savepoint, cancellationToken);
         try
         {
