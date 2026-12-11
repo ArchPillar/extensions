@@ -72,16 +72,33 @@ public partial class OperationResult
     public static implicit operator Exception(OperationResult result)
         => new OperationException(result);
 
-    /// <summary>Throws an <see cref="OperationException"/> if the result is a failure.</summary>
+    /// <summary>
+    /// Throws an <see cref="OperationException"/> carrying this result if it is
+    /// a failure whose status is not in <paramref name="except"/>.
+    /// </summary>
+    /// <remarks>
+    /// Name the list at the call site —
+    /// <c>ThrowIfFailed(except: OperationStatus.NotFound)</c> — so it cannot be
+    /// read as "throw on NotFound".
+    /// </remarks>
+    /// <param name="except">Failure statuses to return instead of throwing.</param>
     /// <returns>The current result, for chaining.</returns>
-    public OperationResult ThrowIfFailed()
+    public OperationResult ThrowIfFailed(params ReadOnlySpan<OperationStatus> except)
     {
-        if (IsFailure)
+        if (IsSuccess)
         {
-            throw new OperationException(this);
+            return this;
         }
 
-        return this;
+        foreach (OperationStatus excepted in except)
+        {
+            if (excepted == Status)
+            {
+                return this;
+            }
+        }
+
+        throw new OperationException(this);
     }
 
     /// <summary>

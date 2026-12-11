@@ -161,4 +161,47 @@ public class OperationResultTests
         });
         Assert.Same(result, ex.Result);
     }
+
+    [Fact]
+    public void ThrowIfFailed_ExceptedStatus_ReturnsTheResult()
+    {
+        OperationFailure result = OperationResult.NotFound("missing");
+
+        OperationResult returned = result.ThrowIfFailed(except: OperationStatus.NotFound);
+
+        Assert.Same(result, returned);
+    }
+
+    [Fact]
+    public void ThrowIfFailed_OneOfSeveralExceptedStatuses_ReturnsTheResult()
+    {
+        OperationFailure result = OperationResult.Conflict("taken");
+
+        OperationResult returned = result.ThrowIfFailed(except: [OperationStatus.NotFound, OperationStatus.Conflict]);
+
+        Assert.Same(result, returned);
+    }
+
+    [Fact]
+    public void ThrowIfFailed_FailureNotExcepted_Throws()
+    {
+        OperationFailure result = OperationResult.Conflict("taken");
+
+        OperationException ex = Assert.Throws<OperationException>(() =>
+        {
+            result.ThrowIfFailed(except: OperationStatus.NotFound);
+        });
+
+        Assert.Same(result, ex.Result);
+    }
+
+    [Fact]
+    public void ThrowIfFailed_SuccessWithExceptions_ReturnsTheResult()
+    {
+        var result = OperationResult.Created();
+
+        OperationResult returned = result.ThrowIfFailed(except: OperationStatus.NotFound);
+
+        Assert.Same(result, returned);
+    }
 }

@@ -194,6 +194,16 @@ OperationResult result = service.Reserve(orderId).ThrowIfFailed();
 // continues only on success; `result` is the same instance, IsSuccess == true
 ```
 
+Pass the failure statuses you handle yourself as `except`, and those come back instead of
+throwing. Name the argument, so the call cannot be read as "throw on NotFound":
+
+```csharp
+OperationResult<Order> order = await dispatcher.SendAsync(getOrder);
+order.ThrowIfFailed(except: OperationStatus.NotFound);
+// a 404 comes through for you to handle; any other failure throws
+OperationResult reserved = service.Reserve(orderId).ThrowIfFailed(except: [OperationStatus.NotFound, OperationStatus.Conflict]);
+```
+
 ## WithResult
 
 `WithResult<TValue>()` returns a result as `OperationResult<TValue>`, so a failure can travel

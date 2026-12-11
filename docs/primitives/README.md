@@ -87,6 +87,7 @@ public Task<OperationResult<Order>> HandleAsync(...) { var order = ...; return o
 result.IsSuccess          // true when (int)Status is in [200, 300)
 result.IsFailure          // !IsSuccess
 result.ThrowIfFailed();   // throws OperationException carrying the result; returns result for chaining
+result.ThrowIfFailed(except: OperationStatus.NotFound);   // ...except for the statuses you handle yourself
 result.WithResult<Invoice>();   // the same failure as OperationResult<Invoice>, to pass it on
 ```
 

@@ -102,7 +102,7 @@ public class OperationResult
     public bool IsSuccess { get; }                  // (int)Status is >= 200 and < 300
     public bool IsFailure { get; }                  // !IsSuccess
 
-    public OperationResult ThrowIfFailed();
+    public OperationResult ThrowIfFailed(params ReadOnlySpan<OperationStatus> except);
     public void Unwrap();
     public virtual OperationResult<TValue> WithResult<TValue>();
 }
@@ -254,7 +254,7 @@ assembly. `Failed(exception)` captures the exception and uses its `Message` as t
 | --- | --- |
 | `OperationResult.IsSuccess` | `bool` (get) |
 | `OperationResult.IsFailure` | `bool` (get) |
-| `OperationResult.ThrowIfFailed()` | `OperationResult` |
+| `OperationResult.ThrowIfFailed(params ReadOnlySpan<OperationStatus> except)` | `OperationResult` — throws on a failure whose status is not in `except` |
 | `OperationResult.Unwrap()` | `void` |
 | `OperationResult<TValue>.Unwrap()` | `TValue` |
 | `OperationResult.WithResult<TValue>()` | `OperationResult<TValue>` |
