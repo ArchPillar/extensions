@@ -134,7 +134,7 @@ internal sealed class StatusCommand : AsyncCommand<StatusCommand.Settings>
     // coverage, which is honest: it is not 0% translated, it is not being translated.
     private static Table ByProject(List<TranslationProgressRow> rows, Dictionary<string, int> stringsByProject)
     {
-        Dictionary<string, List<TranslationProgressRow>> byProject = rows
+        var byProject = rows
             .GroupBy(row => row.Project, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.ToList(), StringComparer.Ordinal);
 
@@ -180,7 +180,7 @@ internal sealed class StatusCommand : AsyncCommand<StatusCommand.Settings>
     // breakdown — and only the leading scope columns differ. AddRow fills them in the same order.
     private static Table NewTable(string totalLabel, params string[] scopeColumns)
     {
-        var table = new Table().Border(TableBorder.Rounded);
+        Table table = new Table().Border(TableBorder.Rounded);
         foreach (var column in scopeColumns)
         {
             table.AddColumn(new TableColumn(column));
@@ -219,7 +219,7 @@ internal sealed class StatusCommand : AsyncCommand<StatusCommand.Settings>
     // Before any language exists there is nothing to measure, so the report is simply what there is to translate.
     private static void WriteStringsOnly(Dictionary<string, int> stringsByProject)
     {
-        var table = new Table().Border(TableBorder.Rounded);
+        Table table = new Table().Border(TableBorder.Rounded);
         table.AddColumn("Project");
         table.AddColumn(new TableColumn("Strings").RightAligned());
         foreach ((var project, var strings) in stringsByProject.OrderBy(pair => pair.Key, StringComparer.Ordinal))
