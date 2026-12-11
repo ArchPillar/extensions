@@ -194,6 +194,29 @@ OperationResult result = service.Reserve(orderId).ThrowIfFailed();
 // continues only on success; `result` is the same instance, IsSuccess == true
 ```
 
+## WithResult
+
+`WithResult<TValue>()` returns a result as `OperationResult<TValue>`, so a failure can travel
+on from code that returns a different result type:
+
+- an `OperationResult<TValue>` returns itself;
+- a failure of any other type becomes a new `OperationResult<TValue>` with the same `Status`,
+  `Problem` and `Exception`;
+- a success of another type throws `InvalidOperationException`: there is no `TValue` to carry.
+
+```csharp
+public async Task<OperationResult<Invoice>> HandleAsync(InvoiceOrder command, CancellationToken cancellationToken)
+{
+    OperationResult<Order> order = await dispatcher.SendAsync(new GetOrder(command.OrderId), cancellationToken);
+    if (order.IsFailure)
+    {
+        return order.WithResult<Invoice>();   // the same 404 or 403, now typed for this handler
+    }
+
+    // ...
+}
+```
+
 ## EF Core integration (`ArchPillar.Extensions.Primitives.EntityFrameworkCore`)
 
 Primitives also ships strongly-typed identifiers — `Id<T>`, a `readonly struct` wrapping a

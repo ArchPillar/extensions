@@ -89,4 +89,48 @@ public partial class OperationResult
     /// on failure. The sync analogue to a <c>void</c>-returning method call.
     /// </summary>
     public void Unwrap() => ThrowIfFailed();
+
+    /// <summary>
+    /// Returns this result as an <see cref="OperationResult{TValue}"/>: itself
+    /// when it already is one, or, for a failure of any other type, a new
+    /// result with the same <see cref="Status"/>, <see cref="Problem"/> and
+    /// <see cref="Exception"/>.
+    /// </summary>
+    /// <remarks>
+    /// Use it to pass a failure on from code that returns a different result
+    /// type, such as a handler forwarding a nested dispatch's failure.
+    /// </remarks>
+    /// <typeparam name="TValue">The value type the caller expects.</typeparam>
+    /// <returns>The result as <see cref="OperationResult{TValue}"/>.</returns>
+    /// <exception cref="InvalidOperationException">
+    /// The result is a success of another type, so there is no
+    /// <typeparamref name="TValue"/> value to carry.
+    /// </exception>
+    public virtual OperationResult<TValue> WithResult<TValue>()
+    {
+        if (IsFailure)
+        {
+            return new OperationResult<TValue>
+            {
+                Status = Status,
+                Problem = Problem,
+                Exception = Exception,
+            };
+        }
+
+        throw new InvalidOperationException(
+            $"A successful {DescribeType(GetType())} cannot become {DescribeType(typeof(OperationResult<TValue>))}: "
+            + $"it carries no {typeof(TValue).Name} value.");
+    }
+
+    private static string DescribeType(Type type)
+    {
+        if (!type.IsGenericType)
+        {
+            return type.Name;
+        }
+
+        var name = type.Name[..type.Name.IndexOf('`', StringComparison.Ordinal)];
+        return $"{name}<{string.Join(", ", type.GetGenericArguments().Select(DescribeType))}>";
+    }
 }

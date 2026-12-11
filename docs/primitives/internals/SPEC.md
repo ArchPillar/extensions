@@ -104,12 +104,14 @@ public class OperationResult
 
     public OperationResult ThrowIfFailed();
     public void Unwrap();
+    public virtual OperationResult<TValue> WithResult<TValue>();
 }
 
 public sealed class OperationResult<TValue> : OperationResult
 {
     public TValue? Value { get; init; }
     public new TValue Unwrap();
+    public override OperationResult<TOther> WithResult<TOther>();
 }
 ```
 
@@ -205,6 +207,17 @@ public static async Task<TValue> UnwrapAsync<TValue>(this Task<OperationResult<T
 Failure always becomes an `OperationException` carrying the original result, so a caller can
 catch it for status-aware handling or let it propagate.
 
+## WithResult semantics
+
+`WithResult<TValue>()` changes a result's type without losing a failure:
+
+- an `OperationResult<TValue>` returns itself (the override on `OperationResult<TValue>`
+  returns `this` when the types match, so no type test sits in the base class);
+- any other failure becomes a new `OperationResult<TValue>` carrying the same `Status`,
+  `Problem` and `Exception`;
+- a success of another type throws `InvalidOperationException` naming both types, because
+  there is no `TValue` value to carry.
+
 ## Factories
 
 All construction goes through static factories on `OperationResult`. Success factories use
@@ -244,6 +257,7 @@ assembly. `Failed(exception)` captures the exception and uses its `Message` as t
 | `OperationResult.ThrowIfFailed()` | `OperationResult` |
 | `OperationResult.Unwrap()` | `void` |
 | `OperationResult<TValue>.Unwrap()` | `TValue` |
+| `OperationResult.WithResult<TValue>()` | `OperationResult<TValue>` |
 | `Task<OperationResult>.UnwrapAsync()` | `Task` |
 | `Task<OperationResult<TValue>>.UnwrapAsync()` | `Task<TValue>` |
 
