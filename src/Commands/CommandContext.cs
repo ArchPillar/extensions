@@ -67,9 +67,10 @@ public sealed class CommandContext : IPipelineContext
     /// <item><description><b>Batch mode with a batch handler registered</b> —
     /// receives the batch handler's <c>IBatchCommandHandler.ValidateAsync</c>
     /// output (one shared accumulator across the whole list).</description></item>
-    /// <item><description><b>Batch mode without a batch handler</b> — left
-    /// untouched. The router runs per-item validation in scoped accumulators
-    /// internally and bails on the first failure, so this slot is not used.</description></item>
+    /// <item><description><b>Batch mode without a batch handler</b> —
+    /// receives every item's errors, keyed by the item's index:
+    /// <c>[2].field</c>, or <c>[2]</c> for an error with no field. Each item's
+    /// validator sees only its own errors.</description></item>
     /// </list>
     /// </summary>
     public IValidationContext Validation { get; }
@@ -77,7 +78,8 @@ public sealed class CommandContext : IPipelineContext
     /// <summary>
     /// The outcome of the dispatch. In single mode it carries the per-command
     /// outcome. In batch mode it carries the batch handler's return value, or,
-    /// without a batch handler, the first per-item failure or the result
+    /// without a batch handler, the validation failure, the first item's
+    /// handler failure (with an <c>index</c> extension), or the result
     /// composed from every item (the typed list of values for a result-bearing
     /// command). The dispatcher reads this slot after
     /// <see cref="Pipeline{T}.ExecuteAsync"/> completes; wrapping

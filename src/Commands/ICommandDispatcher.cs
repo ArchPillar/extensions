@@ -60,12 +60,15 @@ public interface ICommandDispatcher
     /// <para>
     /// When no batch handler is registered, the router iterates the input
     /// list internally and runs the per-command
-    /// <see cref="ICommandHandler{TCommand}"/> for each item — validation,
-    /// then handler — before moving on. The loop bails on the first
-    /// validation or handler failure and surfaces that failure verbatim.
-    /// Items already processed are not rolled back unless your wrapping
-    /// middleware does so (e.g. a transaction middleware seeing the failed
-    /// <see cref="OperationResult"/>).
+    /// <see cref="ICommandHandler{TCommand}"/> for each item. Every item is
+    /// validated before any is handled: a validation failure carries every
+    /// item's errors keyed by index (<c>[2].field</c>, or <c>[2]</c> for an
+    /// error with no field), and no item is handled. Handling then stops at the
+    /// first failure, which gets an <c>index</c> extension naming the failed
+    /// item; the items before it stay handled unless your wrapping middleware
+    /// rolls them back (e.g. a transaction middleware seeing the failed
+    /// <see cref="OperationResult"/>). On success the status is the one every
+    /// item returned, or <c>Ok</c> when they differ.
     /// </para>
     /// </remarks>
     public Task<OperationResult> SendBatchAsync<TCommand>(
@@ -104,11 +107,12 @@ public interface ICommandDispatcher
     /// <para>
     /// When no batch handler is registered, the router iterates the input
     /// list internally and runs the per-command
-    /// <see cref="ICommandHandler{TCommand, TResult}"/> for each item —
-    /// validation, then handler — before moving on. The loop bails on the
-    /// first validation or handler failure and surfaces that failure
-    /// verbatim. On full success the router composes the per-command
-    /// payloads into the returned <see cref="OperationResult{TValue}"/>.
+    /// <see cref="ICommandHandler{TCommand, TResult}"/> for each item, with the
+    /// same rules as the no-result overload: every item validated first,
+    /// errors keyed by index, handling stops at the first failure, which gets
+    /// an <c>index</c> extension. On success the result carries every item's
+    /// payload in input order, with the status every item returned, or
+    /// <c>Ok</c> when they differ.
     /// </para>
     /// </remarks>
     public Task<OperationResult<IReadOnlyList<TResult>>> SendBatchAsync<TCommand, TResult>(

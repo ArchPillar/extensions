@@ -352,4 +352,217 @@ public class BatchDispatcherTests
 
         Assert.Equal(OperationStatus.Ok, result.Status);
     }
+
+    [Fact]
+    public async Task SendBatchAsync_ItemByItem_ValidatesEveryItemBeforeHandlingAnyAsync()
+    {
+        var log = new OrderLog();
+        using IHost host = BuildOrderHost(log);
+
+        OperationResult result = await host.DispatchAsync(dispatcher => dispatcher.SendBatchAsync<PlaceOrder>(
+            [new("c0"), new(""), new("c2"), new("")]));
+
+        Assert.Equal(OperationStatus.BadRequest, result.Status);
+        Assert.Equal(["[1].command.CustomerId", "[3].command.CustomerId"], result.Problem?.Errors?.Keys.Order());
+        Assert.Empty(log.Handled);
+    }
+
+    [Fact]
+    public async Task SendBatchAsync_ItemByItem_KeysFieldErrorsByIndexAsync()
+    {
+        using IHost host = BuildOrderHost(new OrderLog());
+
+        OperationResult result = await host.DispatchAsync(dispatcher => dispatcher.SendBatchAsync<PlaceOrder>([new("c0"), new("")]));
+
+        Assert.NotNull(result.Problem?.Errors);
+        Assert.Contains("[1].command.CustomerId", result.Problem.Errors);
+    }
+
+    [Fact]
+    public async Task SendBatchAsync_ItemByItem_KeysFieldlessErrorsByIndexAloneAsync()
+    {
+        using IHost host = BuildOrderHost(new OrderLog());
+
+        OperationResult result = await host.DispatchAsync(dispatcher => dispatcher.SendBatchAsync<PlaceOrder>(
+            [new("c0"), new("c1"), new("c2") { Denied = true }]));
+
+        Assert.Equal(OperationStatus.Forbidden, result.Status);
+        Assert.Equal("validation", result.Problem?.Type);
+        Assert.Equal("One or more validation errors occurred.", result.Problem?.Detail);
+        Assert.NotNull(result.Problem?.Errors);
+        Assert.Equal("Not authorized.", result.Problem.Errors["[2]"][0].Detail);
+    }
+
+    [Fact]
+    public async Task SendBatchAsync_ItemByItem_ExposesTheErrorsOnContextValidationAsync()
+    {
+        var log = new OrderLog();
+        using IHost host = BuildOrderHost(log, services => services.AddPipelineMiddleware<CommandContext, ValidationRecordingMiddleware>());
+
+        await host.DispatchAsync(dispatcher => dispatcher.SendBatchAsync<PlaceOrder>([new(""), new("c1"), new("")]));
+
+        Assert.Equal(["[0].command.CustomerId", "[2].command.CustomerId"], log.DispatchValidationFields);
+    }
+
+    [Fact]
+    public async Task SendBatchAsync_ItemByItem_EachValidatorSeesOnlyItsOwnErrorsAsync()
+    {
+        var log = new OrderLog();
+        using IHost host = BuildOrderHost(log);
+
+        await host.DispatchAsync(dispatcher => dispatcher.SendBatchAsync<PlaceOrder>([new(""), new("c1")]));
+
+        Assert.Equal([false, false], log.ErrorsSeenByValidator);
+    }
+
+    [Fact]
+    public async Task SendBatchAsync_ItemByItem_HandlerFailureCarriesItsIndexAsync()
+    {
+        var log = new OrderLog();
+        using IHost host = BuildOrderHost(log);
+
+        OperationResult result = await host.DispatchAsync(dispatcher => dispatcher.SendBatchAsync<PlaceOrder>(
+            [new("c0"), new("c1"), new("c2") { FailsToHandle = true }, new("c3")]));
+
+        Assert.Equal(OperationStatus.Conflict, result.Status);
+        Assert.Equal(PlaceOrderHandler.ConflictDetail, result.Problem?.Detail);
+        Assert.Equal(2, result.Problem?.Extensions?["index"]);
+        Assert.Equal(["c0", "c1", "c2"], log.Handled.Select(order => order.CustomerId));
+    }
+
+    [Fact]
+    public async Task SendBatchAsyncOfTResult_ItemByItem_HandlerFailureCarriesItsIndexAsync()
+    {
+        using IHost host = CommandsTestHost.Create(services => services.AddCommandHandler<ReserveSeat, Guid, ReserveSeatHandler>());
+
+        OperationResult<IReadOnlyList<Guid>> result = await host.DispatchAsync(dispatcher => dispatcher.SendBatchAsync<ReserveSeat, Guid>(
+            [new(1), new(2) { Taken = true }]));
+
+        Assert.Equal(OperationStatus.Conflict, result.Status);
+        Assert.Equal(1, result.Problem?.Extensions?["index"]);
+    }
+
+    [Fact]
+    public async Task SendBatchAsync_ItemByItem_CancelledDuringBatch_StopsBeforeTheNextItemAsync()
+    {
+        var log = new OrderLog();
+        using IHost host = BuildOrderHost(log);
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() => host.DispatchAsync(dispatcher => dispatcher.SendBatchAsync<PlaceOrder>(
+            [new("c0") { CancelsWhenHandled = true }, new("c1")],
+            log.Cancellation.Token)));
+
+        Assert.Equal(["c0"], log.Handled.Select(order => order.CustomerId));
+    }
+
+    [Fact]
+    public async Task SendBatchAsync_ItemValidatorThrows_ReturnsTheExceptionMiddlewaresFailureAsync()
+    {
+        var log = new OrderLog();
+        using IHost host = BuildOrderHost(log);
+
+        OperationResult result = await host.DispatchAsync(dispatcher => dispatcher.SendBatchAsync<PlaceOrder>(
+            [new("c0"), new("c1") { ValidatorThrows = true }]));
+
+        Assert.Equal(OperationStatus.InternalServerError, result.Status);
+        Assert.IsType<InvalidOperationException>(result.Exception);
+        Assert.Empty(log.Handled);
+    }
+
+    private static IHost BuildOrderHost(OrderLog log, Action<IServiceCollection>? configure = null)
+    {
+        return CommandsTestHost.Create(services =>
+        {
+            services.AddSingleton(log);
+            services.AddCommandHandler<PlaceOrder, PlaceOrderHandler>();
+            configure?.Invoke(services);
+        });
+    }
+
+    private sealed record PlaceOrder(string CustomerId) : ICommand
+    {
+        public bool Denied { get; init; }
+
+        public bool ValidatorThrows { get; init; }
+
+        public bool FailsToHandle { get; init; }
+
+        public bool CancelsWhenHandled { get; init; }
+    }
+
+    private sealed class PlaceOrderHandler(OrderLog log) : CommandHandlerBase<PlaceOrder>
+    {
+        public const string ConflictDetail = "The order conflicts with another.";
+
+        public override Task ValidateAsync(PlaceOrder command, IValidationContext context, CancellationToken cancellationToken)
+        {
+            log.ErrorsSeenByValidator.Add(context.HasErrors);
+            if (command.ValidatorThrows)
+            {
+                throw new InvalidOperationException("The validator failed.");
+            }
+
+            context
+                .NotEmpty(command.CustomerId)
+                .Authorize(!command.Denied);
+            return Task.CompletedTask;
+        }
+
+        public override Task<OperationResult> HandleAsync(PlaceOrder command, CancellationToken cancellationToken)
+        {
+            log.Handled.Add(command);
+            if (command.CancelsWhenHandled)
+            {
+                log.Cancellation.Cancel();
+            }
+
+            if (command.FailsToHandle)
+            {
+                return Conflict(ConflictDetail);
+            }
+
+            return Created();
+        }
+    }
+
+    private sealed class OrderLog
+    {
+        public List<PlaceOrder> Handled { get; } = [];
+
+        public List<bool> ErrorsSeenByValidator { get; } = [];
+
+        public List<string?> DispatchValidationFields { get; } = [];
+
+        public CancellationTokenSource Cancellation { get; } = new();
+    }
+
+    private sealed class ValidationRecordingMiddleware(OrderLog log) : IPipelineMiddleware<CommandContext>
+    {
+        public async Task InvokeAsync(CommandContext context, PipelineDelegate<CommandContext> next, CancellationToken cancellationToken = default)
+        {
+            await next(context, cancellationToken);
+            log.DispatchValidationFields.AddRange(context.Validation.Entries.Select(entry => entry.Field));
+        }
+    }
+
+    private sealed record ReserveSeat(int Seat) : ICommand<Guid>
+    {
+        public bool Taken { get; init; }
+    }
+
+    private sealed class ReserveSeatHandler : CommandHandlerBase<ReserveSeat, Guid>
+    {
+        public override Task ValidateAsync(ReserveSeat command, IValidationContext context, CancellationToken cancellationToken)
+            => Task.CompletedTask;
+
+        public override Task<OperationResult<Guid>> HandleAsync(ReserveSeat command, CancellationToken cancellationToken)
+        {
+            if (command.Taken)
+            {
+                return Task.FromResult<OperationResult<Guid>>(Conflict($"Seat {command.Seat} is taken."));
+            }
+
+            return Created(Guid.NewGuid());
+        }
+    }
 }

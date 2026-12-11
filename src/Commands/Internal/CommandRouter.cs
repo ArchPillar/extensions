@@ -50,7 +50,7 @@ internal sealed class CommandRouter(IServiceProvider services) : IPipelineHandle
         ICommandHandler? batchHandler = registration.ResolveBatchHandler(services);
 
         return batchHandler is null
-            ? SendItemByItemAsync(registration, commands, cancellationToken)
+            ? SendItemByItemAsync(registration, commands, validation, cancellationToken)
             : SendToBatchHandlerAsync(registration, batchHandler, commands, validation, cancellationToken);
     }
 
@@ -71,34 +71,89 @@ internal sealed class CommandRouter(IServiceProvider services) : IPipelineHandle
         return await registration.HandleBatchAsync(batchHandler, commands, cancellationToken).ConfigureAwait(false);
     }
 
-    // Each item is validated, then handled, stopping at the first failure.
+    // Every item is validated before any is handled, so an invalid item stops
+    // the batch before it changes anything.
     private async Task<OperationResult> SendItemByItemAsync(
         CommandRegistration registration,
         IReadOnlyList<IDispatchable> commands,
+        IValidationContext validation,
         CancellationToken cancellationToken)
     {
         ICommandHandler handler = registration.ResolveHandler(services);
-        var results = new OperationResult[commands.Count];
 
+        await ValidateItemsAsync(registration, handler, commands, validation, cancellationToken).ConfigureAwait(false);
+        OperationFailure? failure = validation.ToFailureResult();
+        if (failure is not null)
+        {
+            return failure;
+        }
+
+        return await HandleItemsAsync(registration, handler, commands, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task ValidateItemsAsync(
+        CommandRegistration registration,
+        ICommandHandler handler,
+        IReadOnlyList<IDispatchable> commands,
+        IValidationContext validation,
+        CancellationToken cancellationToken)
+    {
         for (var i = 0; i < commands.Count; i++)
         {
-            var itemValidation = new ValidationContext();
+            cancellationToken.ThrowIfCancellationRequested();
+            var itemValidation = new ItemValidationContext(validation, i);
             await registration.ValidateAsync(handler, commands[i], itemValidation, cancellationToken).ConfigureAwait(false);
-            OperationFailure? failure = itemValidation.ToFailureResult();
-            if (failure is not null)
-            {
-                return failure;
-            }
+        }
+    }
 
+    // Stops at the first failure: the items before it stay handled, so the
+    // failure carries the failed item's index.
+    private static async Task<OperationResult> HandleItemsAsync(
+        CommandRegistration registration,
+        ICommandHandler handler,
+        IReadOnlyList<IDispatchable> commands,
+        CancellationToken cancellationToken)
+    {
+        var results = new OperationResult[commands.Count];
+        for (var i = 0; i < commands.Count; i++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
             OperationResult result = await registration.HandleAsync(handler, commands[i], cancellationToken).ConfigureAwait(false);
             if (result.IsFailure)
             {
-                return result;
+                return WithItemIndex(result, i);
             }
 
             results[i] = result;
         }
 
         return registration.ComposeBatchResult(results);
+    }
+
+    private static OperationFailure WithItemIndex(OperationResult failure, int index)
+    {
+        OperationProblem problem = failure.Problem ?? new OperationProblem
+        {
+            Type  = failure.Status.Type(),
+            Title = failure.Status.Title(),
+        };
+
+        Dictionary<string, object?> extensions = problem.Extensions is null ? [] : new(problem.Extensions);
+        extensions["index"] = index;
+
+        return new OperationFailure
+        {
+            Status    = failure.Status,
+            Exception = failure.Exception,
+            Problem   = new OperationProblem
+            {
+                Type       = problem.Type,
+                Title      = problem.Title,
+                Detail     = problem.Detail,
+                Instance   = problem.Instance,
+                Errors     = problem.Errors,
+                Extensions = extensions,
+            },
+        };
     }
 }
