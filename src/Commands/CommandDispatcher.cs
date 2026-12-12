@@ -20,14 +20,13 @@ internal sealed class CommandDispatcher : ICommandDispatcher
         return RunAsync(new CommandContext(command), cancellationToken);
     }
 
-    public async Task<OperationResult<TResult>> SendAsync<TResult>(
+    public Task<OperationResult<TResult>> SendAsync<TResult>(
         ICommand<TResult> command,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(command);
 
-        OperationResult result = await RunAsync(new CommandContext(command), cancellationToken);
-        return result.WithResult<TResult>();
+        return RunAsync<TResult>(new CommandContext(command), cancellationToken);
     }
 
     public Task<OperationResult> SendBatchAsync<TCommand>(
@@ -40,15 +39,14 @@ internal sealed class CommandDispatcher : ICommandDispatcher
         return RunAsync(new CommandContext(CopyBatch(commands), typeof(TCommand)), cancellationToken);
     }
 
-    public async Task<OperationResult<IReadOnlyList<TResult>>> SendBatchAsync<TCommand, TResult>(
+    public Task<OperationResult<IReadOnlyList<TResult>>> SendBatchAsync<TCommand, TResult>(
         IReadOnlyList<TCommand> commands,
         CancellationToken cancellationToken = default)
         where TCommand : class, ICommand<TResult>
     {
         ArgumentNullException.ThrowIfNull(commands);
 
-        OperationResult result = await RunAsync(new CommandContext(CopyBatch(commands), typeof(TCommand)), cancellationToken);
-        return result.WithResult<IReadOnlyList<TResult>>();
+        return RunAsync<IReadOnlyList<TResult>>(new CommandContext(CopyBatch(commands), typeof(TCommand)), cancellationToken);
     }
 
     public Task<OperationResult> ValidateAsync(IDispatchable command, CancellationToken cancellationToken = default)
@@ -69,12 +67,20 @@ internal sealed class CommandDispatcher : ICommandDispatcher
     }
 
     // Every dispatch ends with a result (DispatchValidationMiddleware fills in
-    // a missing one), and CommandContext.Result rejects a success of the wrong
-    // type where it is set, so the typed overloads only lift failures.
+    // a missing one). The public methods check their arguments before calling
+    // these, so a bad argument throws at the call, not from the task.
     private async Task<OperationResult> RunAsync(CommandContext context, CancellationToken cancellationToken)
     {
         await _pipeline.ExecuteAsync(context, cancellationToken);
         return context.Result!;
+    }
+
+    // CommandContext.Result rejects a success of the wrong type where it is
+    // set, so lifting only changes the type of a failure.
+    private async Task<OperationResult<TResult>> RunAsync<TResult>(CommandContext context, CancellationToken cancellationToken)
+    {
+        OperationResult result = await RunAsync(context, cancellationToken);
+        return result.WithResult<TResult>();
     }
 
     // The one copy of the caller's list: the dispatch runs async, so the

@@ -161,7 +161,7 @@ A known limit: a middleware that sets a wrong-typed success *outside* a transact
 
 - `OperationException` carrying a failure (thrown via `throw OperationResult.NotFound(...)` or `Unwrap()`) → its carried `Result`, with the `Problem` body intact — even when it is an `OperationResult<TOther>` from a nested dispatch.
 - `OperationException` carrying a success → treated as an unhandled exception: `OperationResult.Failed(ex)`.
-- `OperationCanceledException` → re-thrown.
+- `OperationCanceledException` when the dispatch's token is cancelled → re-thrown. Any other `OperationCanceledException` — an `HttpClient` timeout inside a handler, a token the handler made — is not a cancellation of the dispatch: an unhandled exception, `OperationResult.Failed(ex)` (500).
 - Any other exception → `OperationResult.Failed(ex)` (status 500, `Exception` captured at the top level, `Problem.Detail = ex.Message`).
 
 Dispatch validation and the `Result` setter guarantee the dispatcher a result whose success has the command's result type. The typed `SendAsync<TResult>` and `SendBatchAsync<TCommand, TResult>` return it through `WithResult<T>()`: a typed success as is, any failure lifted into the caller's result type.
@@ -190,7 +190,7 @@ Inside the router, two paths are chosen by registration:
 - **Batch handler registered.** The router calls the batch handler's `ValidateAsync(IReadOnlyList<TCommand>, IValidationContext, …)`, and on success its `HandleBatchAsync(IReadOnlyList<TCommand>, …)`. The single-command `ICommandHandler<TCommand>.ValidateAsync` is *never* consulted on this path — the batch handler owns the rules, including any per-item checks (typically with index-keyed field names on the shared `IValidationContext`). All-or-nothing: if any validation entry was added, the handler is not invoked and the validation failure is the result. On success, the handler's return value is the result.
 - **No batch handler.** The router resolves the command handler once and works in two passes:
   1. **Validate every item.** Each item's `ValidateAsync` receives its own view of the dispatch's validation context: the validator sees only that item's errors, and each error lands on `context.Validation` keyed by the item's index — `[2].field`, or `[2]` for an error with no field. Every entry is index-keyed, so every message is in `Problem.Errors`; the failure follows the [validation rules](#validation) — one error describes it, a `401`/`403` discards the rest, several make the generic `validation` problem. Any error stops the batch before an item is handled.
-  2. **Handle every item.** Handling stops at the first failure, which is returned with an `index` extension naming the failed item. Items already handled are not rolled back unless your wrapping middleware does it (e.g. a transaction middleware seeing the failed result).
+  2. **Handle every item.** Handling stops at the first failure, which is returned with an `index` extension naming the failed item (it replaces an `index` extension the handler set; a failure with no `Problem` gets one from its status). Items already handled are not rolled back unless your wrapping middleware does it (e.g. a transaction middleware seeing the failed result).
 
   On full success the result's status is the one every item returned, or `Ok` when they differ; the result-bearing form carries every item's value in input order.
 
@@ -251,7 +251,7 @@ The library's own tests use the package, so it is exercised on every build.
 
 ## Cancellation
 
-`CancellationToken` flows through every middleware and into the handler. Cancellation exceptions are not converted to results — they propagate unchanged so the host can react. An item-by-item batch checks the token before validating and before handling each item, so a cancelled batch stops before its next item.
+`CancellationToken` flows through every middleware and into the handler. Cancelling the dispatch is not converted to a result: the `OperationCanceledException` propagates unchanged so the host can react. An `OperationCanceledException` thrown while the dispatch's token is not cancelled (a timeout) is a 500 like any other unhandled exception. An item-by-item batch checks the token before validating and before handling each item, so a cancelled batch stops before its next item.
 
 ## Error-handling rules
 

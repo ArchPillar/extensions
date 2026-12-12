@@ -5,8 +5,10 @@ namespace ArchPillar.Extensions.Commands.Middlewares;
 
 // Turns exceptions from later middlewares and the handler into results: an
 // OperationException gives back the failure it carries, any other exception,
-// or an OperationException carrying a success, a 500. Cancellation propagates;
-// it is not an outcome.
+// or an OperationException carrying a success, a 500. Cancelling the dispatch
+// propagates; it is not an outcome. An OperationCanceledException the
+// dispatch did not ask for (an HttpClient timeout, say) is a 500 like any
+// other unhandled exception.
 internal sealed class ExceptionMiddleware : IPipelineMiddleware<CommandContext>
 {
     public async Task InvokeAsync(
@@ -25,7 +27,7 @@ internal sealed class ExceptionMiddleware : IPipelineMiddleware<CommandContext>
         {
             context.Result = ex.Result.IsFailure ? ex.Result : OperationResult.Failed(ex);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }

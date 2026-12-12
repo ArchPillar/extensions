@@ -300,7 +300,7 @@ outcome to the caller. The built-in `ExceptionMiddleware` (registered by
   failure, with the `Problem` body intact. It may come from a result of another
   type (a nested dispatch's `OperationResult<TOther>`); the caller still gets its
   status and problem.
-- An `OperationCanceledException` is re-thrown unchanged so the host can react.
+- An `OperationCanceledException` from cancelling the dispatch is re-thrown unchanged so the host can react. One the dispatch did not ask for — an `HttpClient` timeout inside the handler — is a 500 like any other unhandled exception.
 - Any other exception, or an `OperationException` carrying a success, becomes
   `OperationResult.Failed(ex)` (status 500, the exception captured,
   `Problem.Detail` set to its message).
@@ -469,9 +469,11 @@ builder.Services.AddOpenTelemetry().WithTracing(tracing => tracing
 ## Cancellation
 
 A `CancellationToken` flows through every middleware and into the handler.
-Cancellation is not converted into a result: an `OperationCanceledException`
-propagates unchanged through the exception middleware so the host can observe the
-cancellation rather than seeing a synthesized failure. A batch without a batch
+Cancelling the dispatch is not converted into a result: the
+`OperationCanceledException` propagates unchanged through the exception middleware
+so the host can observe the cancellation rather than seeing a synthesized failure.
+An `OperationCanceledException` the dispatch did not ask for — an `HttpClient`
+timeout inside the handler — is a 500, like any unhandled exception. A batch without a batch
 handler checks the token before validating and before handling each item, so a
 cancelled batch stops before its next item.
 

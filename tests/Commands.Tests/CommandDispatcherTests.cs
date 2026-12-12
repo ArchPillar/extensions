@@ -209,6 +209,44 @@ public class CommandDispatcherTests
     }
 
     [Fact]
+    public void SendAsyncOfTResult_NullCommand_ThrowsBeforeReturningATask()
+    {
+        using IHost host = CommandTestHost.Create(_ => { });
+        using IServiceScope scope = host.Services.CreateScope();
+        ICommandDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ICommandDispatcher>();
+
+        Assert.Throws<ArgumentNullException>(() => { _ = dispatcher.SendAsync((ICommand<int>)null!); });
+    }
+
+    [Fact]
+    public async Task SendAsync_NestedDispatchFails_ReturnsTheNestedFailureAsync()
+    {
+        using IHost host = CommandTestHost.Create(services =>
+        {
+            services.AddCommandHandler<CreateOrder, Guid, TestCreateOrderHandler>();
+            services.AddCommandHandler<ReorderOrder, Guid, ReorderOrderHandler>();
+        });
+
+        OperationResult<Guid> result = await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new ReorderOrder(CustomerId: "")));
+
+        Assert.Equal(OperationStatus.BadRequest, result.Status);
+        Assert.NotNull(result.Problem?.Errors);
+        Assert.Contains("command.CustomerId", result.Problem.Errors);
+    }
+
+    // Dispatches CreateOrder from inside its handler and unwraps the result, so the nested failure throws.
+    private sealed record ReorderOrder(string CustomerId) : ICommand<Guid>;
+
+    private sealed class ReorderOrderHandler(ICommandDispatcher dispatcher) : ICommandHandler<ReorderOrder, Guid>
+    {
+        public async Task<OperationResult<Guid>> HandleAsync(ReorderOrder command, CancellationToken cancellationToken)
+        {
+            Guid created = await dispatcher.SendAsync(new CreateOrder(command.CustomerId, 1), cancellationToken).UnwrapAsync();
+            return OperationResult.Created(created);
+        }
+    }
+
+    [Fact]
     public async Task SendAsync_HandlerReturnsNull_ReturnsResultMissingNamingTheHandlerAsync()
     {
         using IHost host = CommandTestHost.Create(services => services.AddCommandHandler<Forget, NullReturningHandler>());

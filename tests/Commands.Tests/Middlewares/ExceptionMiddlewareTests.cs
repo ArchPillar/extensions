@@ -30,11 +30,25 @@ public class ExceptionMiddlewareTests
     }
 
     [Fact]
-    public async Task SendAsync_HandlerThrowsOperationCanceled_PropagatesAsync()
+    public async Task SendAsync_DispatchCancelled_PropagatesTheCancellationAsync()
     {
         using IHost host = CommandTestHost.Create(services => services.AddCommandHandler<Cancelled, CancelledHandler>());
+        using var cancellation = new CancellationTokenSource();
+        await cancellation.CancelAsync();
 
-        await Assert.ThrowsAsync<OperationCanceledException>(() => host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new Cancelled())));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new Cancelled(), cancellation.Token)));
+    }
+
+    // An HttpClient timeout throws a TaskCanceledException without the dispatch being cancelled.
+    [Fact]
+    public async Task SendAsync_HandlerTimesOut_ReturnsInternalServerErrorAsync()
+    {
+        using IHost host = CommandTestHost.Create(services => services.AddCommandHandler<TimesOut, TimesOutHandler>());
+
+        OperationResult result = await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new TimesOut()));
+
+        Assert.Equal(OperationStatus.InternalServerError, result.Status);
+        Assert.IsType<TaskCanceledException>(result.Exception);
     }
 
     private sealed record RenameThing : ICommand<Guid>;
@@ -74,6 +88,20 @@ public class ExceptionMiddlewareTests
             => Task.CompletedTask;
 
         public override Task<OperationResult> HandleAsync(Cancelled command, CancellationToken cancellationToken)
-            => throw new OperationCanceledException();
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return NoContent();
+        }
+    }
+
+    private sealed record TimesOut : ICommand;
+
+    private sealed class TimesOutHandler : CommandHandlerBase<TimesOut>
+    {
+        public override Task ValidateAsync(TimesOut command, IValidationContext context, CancellationToken cancellationToken)
+            => Task.CompletedTask;
+
+        public override Task<OperationResult> HandleAsync(TimesOut command, CancellationToken cancellationToken)
+            => throw new TaskCanceledException("The request was canceled due to the configured HttpClient.Timeout.", new TimeoutException());
     }
 }

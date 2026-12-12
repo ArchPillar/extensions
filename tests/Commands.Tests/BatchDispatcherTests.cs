@@ -445,6 +445,77 @@ public class BatchDispatcherTests
     }
 
     [Fact]
+    public async Task SendBatchAsync_ItemByItem_CancelledDuringValidation_StopsBeforeTheNextItemAsync()
+    {
+        var log = new OrderLog();
+        using IHost host = BuildOrderHost(log);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => host.Services.DispatchAsync(dispatcher => dispatcher.SendBatchAsync<PlaceOrder>(
+            [new("c0") { CancelsWhenValidated = true }, new("c1")],
+            log.Cancellation.Token)));
+
+        Assert.Single(log.ErrorsSeenByValidator);
+        Assert.Empty(log.Handled);
+    }
+
+    [Fact]
+    public async Task SendBatchAsync_ItemByItem_HandlerFailureWithoutProblem_GetsOneWithItsIndexAsync()
+    {
+        using IHost host = BuildOrderHost(new OrderLog());
+
+        OperationResult result = await host.Services.DispatchAsync(dispatcher => dispatcher.SendBatchAsync<PlaceOrder>(
+            [new("c0"), new("c1") { FailsWithoutProblem = true }]));
+
+        Assert.Equal(OperationStatus.Conflict, result.Status);
+        Assert.Equal(OperationStatus.Conflict.Type(), result.Problem?.Type);
+        Assert.Equal(OperationStatus.Conflict.Title(), result.Problem?.Title);
+        Assert.Equal(1, result.Problem?.Extensions?["index"]);
+    }
+
+    [Fact]
+    public async Task SendBatchAsync_ItemByItem_HandlerFailureWithExtensions_KeepsThemAndSetsTheIndexAsync()
+    {
+        using IHost host = BuildOrderHost(new OrderLog());
+
+        OperationResult result = await host.Services.DispatchAsync(dispatcher => dispatcher.SendBatchAsync<PlaceOrder>(
+            [new("c0"), new("c1") { FailsWithExtensions = true }]));
+
+        Assert.Equal("taken", result.Problem?.Extensions?["reason"]);
+        Assert.Equal(1, result.Problem?.Extensions?["index"]);
+        Assert.Equal(PlaceOrderHandler.ConflictDetail, result.Problem?.Detail);
+    }
+
+    [Fact]
+    public void SendBatchAsync_NullItem_ThrowsBeforeReturningATask()
+    {
+        using IHost host = BuildOrderHost(new OrderLog());
+        using IServiceScope scope = host.Services.CreateScope();
+        ICommandDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ICommandDispatcher>();
+
+        Assert.Throws<ArgumentNullException>(() => { _ = dispatcher.SendBatchAsync<PlaceOrder>([new("c0"), null!]); });
+    }
+
+    [Fact]
+    public void SendBatchAsyncOfTResult_NullList_ThrowsBeforeReturningATask()
+    {
+        using IHost host = CommandTestHost.Create(s => s.AddCommandHandler<Square, int, SquareHandler>());
+        using IServiceScope scope = host.Services.CreateScope();
+        ICommandDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ICommandDispatcher>();
+
+        Assert.Throws<ArgumentNullException>(() => { _ = dispatcher.SendBatchAsync<Square, int>(null!); });
+    }
+
+    [Fact]
+    public void SendBatchAsyncOfTResult_NullItem_ThrowsBeforeReturningATask()
+    {
+        using IHost host = CommandTestHost.Create(s => s.AddCommandHandler<Square, int, SquareHandler>());
+        using IServiceScope scope = host.Services.CreateScope();
+        ICommandDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ICommandDispatcher>();
+
+        Assert.Throws<ArgumentNullException>(() => { _ = dispatcher.SendBatchAsync<Square, int>([new(2), null!]); });
+    }
+
+    [Fact]
     public async Task SendBatchAsync_ItemByItem_CancelledDuringBatch_StopsBeforeTheNextItemAsync()
     {
         var log = new OrderLog();
@@ -547,6 +618,12 @@ public class BatchDispatcherTests
         public bool HandlerReturnsNull { get; init; }
 
         public bool ValidatorRecordsSuccess { get; init; }
+
+        public bool CancelsWhenValidated { get; init; }
+
+        public bool FailsWithoutProblem { get; init; }
+
+        public bool FailsWithExtensions { get; init; }
     }
 
     private sealed class PlaceOrderHandler(OrderLog log) : CommandHandlerBase<PlaceOrder>
@@ -560,6 +637,11 @@ public class BatchDispatcherTests
             if (command.ValidatorThrows)
             {
                 throw new InvalidOperationException("The validator failed.");
+            }
+
+            if (command.CancelsWhenValidated)
+            {
+                log.Cancellation.Cancel();
             }
 
             if (command.ValidatorRecordsSuccess)
@@ -589,6 +671,18 @@ public class BatchDispatcherTests
             if (command.HandlerReturnsNull)
             {
                 return Task.FromResult<OperationResult>(null!);
+            }
+
+            if (command.FailsWithoutProblem)
+            {
+                return Task.FromResult<OperationResult>(new OperationFailure { Status = OperationStatus.Conflict });
+            }
+
+            if (command.FailsWithExtensions)
+            {
+                return Task.FromResult<OperationResult>(OperationResult.Conflict(
+                    ConflictDetail,
+                    extensions: new Dictionary<string, object?> { ["reason"] = "taken", ["index"] = "the handler's own" }));
             }
 
             return Created();

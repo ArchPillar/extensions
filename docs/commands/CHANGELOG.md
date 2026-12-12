@@ -58,6 +58,17 @@ shifts that the type signatures alone don't reveal.
 
 ### Behaviour changes
 
+- **Only cancelling the dispatch propagates as cancellation.** An
+  `OperationCanceledException` thrown while the dispatch's token is not
+  cancelled — an `HttpClient` timeout inside a handler — is now a 500 like
+  any unhandled exception (it used to escape the dispatch as an exception).
+- **Every dispatch method throws `ArgumentNullException` at the call.** The
+  typed `SendAsync<TResult>` and `SendBatchAsync<TCommand, TResult>` used to
+  throw it from the returned task.
+- **A dispatch resolves its handler once.** The router resolves the command
+  handler (or batch handler) once per dispatch and uses it for validation
+  and handling, so a transient handler validates and handles on the same
+  instance (it used to be resolved twice).
 - **A validation failure's status comes from its errors: `401` and `403`
   first, otherwise the smallest.** The precedence list
   (`401 > 403 > 404 > 409 > 412 > 400 > 422`) and its default of `400` are
