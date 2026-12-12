@@ -49,9 +49,12 @@ public partial class OperationResult
     [JsonIgnore]
     public Exception? Exception { get; init; }
 
-    /// <summary><c>true</c> when <see cref="Status"/> is in the 2xx range.</summary>
+    /// <summary>
+    /// <c>true</c> when <see cref="Status"/> is a success: from 200 through 399
+    /// (see <see cref="OperationStatusExtensions.IsSuccess"/>).
+    /// </summary>
     [JsonIgnore]
-    public bool IsSuccess => (int)Status is >= 200 and < 300;
+    public bool IsSuccess => Status.IsSuccess();
 
     /// <summary><c>true</c> when <see cref="IsSuccess"/> is <c>false</c>.</summary>
     [JsonIgnore]

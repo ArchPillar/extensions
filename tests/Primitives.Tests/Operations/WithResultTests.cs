@@ -60,4 +60,12 @@ public class WithResultTests
 
         Assert.Throws<InvalidOperationException>(() => result.WithResult<int>());
     }
+
+    [Fact]
+    public void WithResult_SuccessfulNotModified_Throws()
+    {
+        var result = OperationResult.NotModified();
+
+        Assert.Throws<InvalidOperationException>(() => result.WithResult<int>());
+    }
 }

@@ -44,6 +44,10 @@ public partial class OperationResult
     public static OperationResult NoContent()
         => new() { Status = OperationStatus.NoContent };
 
+    /// <summary>Creates a successful result with <see cref="OperationStatus.NotModified"/>: the operation changed nothing.</summary>
+    public static OperationResult NotModified()
+        => new() { Status = OperationStatus.NotModified };
+
     // ─────────────────────────────────────────────────────────────────────
     // Failure — return OperationFailure (implicit-converts to OperationResult<TValue>)
     // ─────────────────────────────────────────────────────────────────────

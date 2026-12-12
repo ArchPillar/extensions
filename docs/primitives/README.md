@@ -84,7 +84,7 @@ public Task<OperationResult<Order>> HandleAsync(...) { var order = ...; return o
 ## Status checks
 
 ```csharp
-result.IsSuccess          // true when (int)Status is in [200, 300)
+result.IsSuccess          // true when (int)Status is in [200, 400): Status.IsSuccess()
 result.IsFailure          // !IsSuccess
 result.ThrowIfFailed();   // throws OperationException carrying the result; returns result for chaining
 result.ThrowIfFailed(except: OperationStatus.NotFound);   // ...except for the statuses you handle yourself
@@ -125,6 +125,7 @@ OperationResult.Ok();
 OperationResult.Created();
 OperationResult.Accepted();
 OperationResult.NoContent();
+OperationResult.NotModified();
 ```
 
 **Success — value-bearing, generic on the method:**
