@@ -254,7 +254,7 @@ public sealed class CatalogStoreTests
 
         // A non-inlined local so no stack slot roots the store (or its discarded faulted Task) across the GC above.
         [MethodImpl(MethodImplOptions.NoInlining)]
-        void DriveFaultingMiss()
+        static void DriveFaultingMiss()
         {
             using CatalogStore store = StoreWith(CultureLoading.OnDemand, new StubProvider(SynchronouslyFaultingAsynchronous("de")));
             store.EnsureCulture(_german);

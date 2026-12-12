@@ -45,7 +45,7 @@ internal static class ScopeRunner
             // What the scope's projects compile against, as MSBuild resolved it, plus anything --reference added.
             // Asked once for the whole scan: this is the same evaluation the assembly lookup above already ran.
             using var extractor = new AssemblyStringExtractor(
-                [.. resolved.ReferenceDirectories, .. settings.ReferenceDirectories]);
+                [.. resolved.ReferenceDirectories, .. settings.ReadReferenceDirectories()]);
             // Translation comments cannot be read from the binary, so scan the project's source once per root and
             // reuse it for every assembly it built (multi-targeting produces several). The same root is what file
             // references are recorded relative to, so the catalog carries no machine-specific path.
