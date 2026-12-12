@@ -3,8 +3,8 @@ using ArchPillar.Extensions.Operations;
 namespace ArchPillar.Extensions.Commands.Validation;
 
 /// <summary>
-/// Builds <see cref="OperationResult"/> / <see cref="OperationProblem"/>
-/// values from an <see cref="IValidationContext"/>'s accumulated entries.
+/// Turns an <see cref="IValidationContext"/>'s accumulated entries into the
+/// dispatch's failure.
 /// </summary>
 public static class ValidationContextExtensions
 {

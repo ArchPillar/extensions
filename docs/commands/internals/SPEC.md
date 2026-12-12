@@ -51,10 +51,12 @@ The three built-in middlewares always run first, in this order, whether your mid
 ```csharp
 public interface IDispatchable;                         // base marker (plumbing)
 public interface ICommand : IDispatchable;              // no result
-public interface ICommand<out TResult> : IDispatchable; // with result
+public interface ICommand<TResult> : IDispatchable;     // with result (invariant TResult)
 ```
 
 A command type is one command with one handler: it implements exactly one of `ICommand` and `ICommand<TResult>`. `AddCommandHandler` enforces it at registration (`GetInterfaces()` on `TCommand`, annotated `[DynamicallyAccessedMembers(Interfaces)]`, so it stays trim-safe; nothing runs at dispatch) and throws `InvalidOperationException` naming the interfaces, sorted. The batch registrations need no check of their own: a batch is only dispatchable for a command type that also has its command handler.
+
+`TResult` is invariant. A covariant `ICommand<out TResult>` would let `SendAsync<object>(new GetName())` compile for an `ICommand<string>` — and `SendBatchAsync<GetName, object>(…)`, where `TResult` is always written by hand: the handler would run, a wrapping transaction commit, and only then the dispatcher fail to change the result's type. Invariance makes that a compile error.
 
 Handlers mirror it:
 
@@ -243,7 +245,7 @@ Calling Pipelines' `AddPipeline<CommandContext, …>()` after `AddCommands()` re
 
 `ArchPillar.Extensions.Commands.Testing` is an add-on for consumers' tests, with no test-framework dependency and a runtime dependency on `Microsoft.Extensions.Hosting`:
 
-- `CommandTestHost.Create(Action<IServiceCollection>)` builds an `IHost` with `AddCommands()`, the caller's registrations, and the Development environment's scope validation (`ValidateScopes`, `ValidateOnBuild`).
+- `CommandTestHost.Create(Action<IServiceCollection>)` builds an `IHost` with `AddCommands()`, the caller's registrations, and service-provider validation turned on (`ValidateScopes`, `ValidateOnBuild`).
 - `IServiceProvider.DispatchAsync(Func<ICommandDispatcher, Task<TResult>>)` runs one dispatch in a fresh async scope.
 - `CommandActivityRecorder` listens to `CommandActivitySource.Name` while it is alive; `For<TCommand>()` filters the stopped activities by the `CommandTypeTag` tag, so it is safe under parallel tests and tells apart same-named commands in different classes.
 

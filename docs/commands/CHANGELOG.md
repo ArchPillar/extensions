@@ -27,6 +27,12 @@ shifts that the type signatures alone don't reveal.
 
 ### Breaking changes
 
+- **`ICommand<TResult>` is invariant** (it was `ICommand<out TResult>`).
+  The variance let `SendAsync<object>(command)` or
+  `SendBatchAsync<TCommand, object>(…)` compile for a command of a narrower
+  result type: the handler ran and a wrapping transaction committed before
+  the dispatcher threw. Those calls are now compile errors; ask for the
+  command's own result type.
 - **A command type must be exactly one command.** `AddCommandHandler`
   throws `InvalidOperationException` when the command type implements
   more than one of `ICommand` and `ICommand<TResult>` (for example both,
@@ -58,6 +64,11 @@ shifts that the type signatures alone don't reveal.
 
 ### Behaviour changes
 
+- **Commands no longer uses `ConfigureAwait(false)`.** Under a
+  `SynchronizationContext` (WPF, WinForms, MAUI, Blazor) middleware and
+  handler code now continues on the context the dispatch started on, as
+  your own awaits do. ASP.NET Core and worker hosts have no such context,
+  so nothing changes there.
 - **Only cancelling the dispatch propagates as cancellation.** An
   `OperationCanceledException` thrown while the dispatch's token is not
   cancelled — an `HttpClient` timeout inside a handler — is now a 500 like
@@ -110,7 +121,9 @@ shifts that the type signatures alone don't reveal.
 - **An empty batch returns `Ok`**, or `Ok` with an empty list, without
   running your middlewares or any handler (previously `NoContent` for the
   no-result form). A batch whose command has no handler fails even
-  when empty.
+  when empty. The dispatch still runs the built-in middlewares, so
+  an empty batch now records a span (it used to return before the
+  pipeline).
 - **An item-by-item batch validates every item before handling any.**
   Without a batch handler, each item's errors are collected on
   `context.Validation` keyed by the item's index (`[2].field`, or `[2]`

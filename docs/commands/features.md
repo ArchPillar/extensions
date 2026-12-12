@@ -132,7 +132,7 @@ checks chain — and each carries its own default `OperationStatus`:
 | --- | --- | --- | --- |
 | `NotNull` / `NotEmpty` / `NotBlank` | `BadRequest` | yes | shape checks |
 | `Range` / `MaxLength` / `MinLength` / `Matches` | `BadRequest` | yes | shape; populate `Extensions` (`min`/`max`/`actual`/`length`/`pattern`) |
-| `Exists<T>` | `NotFound` | no (top-level) | emits a non-field error so `Problem.Type`/`Detail` carry the message |
+| `Exists<T>` | `NotFound` | no (top-level) | a non-field error; alone, its message is the problem's `Type`/`Detail` |
 | `Authenticate` | `Unauthorized` | — (top-level) | |
 | `Authorize` | `Forbidden` | — (top-level) | |
 | `Conflict` | `Conflict` | — (top-level) | |
@@ -561,7 +561,7 @@ OperationResult<Guid> result = await host.Services.DispatchAsync(
 ```
 
 - `CommandTestHost.Create` calls `AddCommands()`, then your registrations, and
-  builds with the scope validation the Development environment turns on: a
+  builds with scope and build validation of the service provider turned on: a
   singleton that captures a scoped service fails when the host is built.
 - `DispatchAsync` extends `IServiceProvider`, so it works on a test host's
   `Services` and on `WebApplicationFactory.Services` alike. Each call runs in a

@@ -4,7 +4,7 @@ Test helpers for [ArchPillar.Extensions.Commands](https://github.com/ArchPillar/
 
 ## Why?
 
-A command's behaviour lives in the composition around it: the pipeline, your middlewares, the DI lifetimes, the scope a dispatch runs in. Testing a handler by calling `HandleAsync` directly skips all of that. These helpers run the real dispatcher on a real host, with the scope validation the Development environment turns on, so a test sees what production sees.
+A command's behaviour lives in the composition around it: the pipeline, your middlewares, the DI lifetimes, the scope a dispatch runs in. Testing a handler by calling `HandleAsync` directly skips all of that. These helpers run the real dispatcher on a real host, with scope and build validation of the service provider turned on, so a test sees what production sees and catches lifetime mistakes production would hit.
 
 ## Quick Start
 

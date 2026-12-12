@@ -6,8 +6,8 @@ namespace ArchPillar.Extensions.Commands.Testing;
 /// <summary>
 /// Builds a real <see cref="IHost"/> for command tests, the way an application
 /// does: <see cref="ServiceCollectionExtensions.AddCommands"/>, then your
-/// registrations, with the scope validation the Development environment turns
-/// on.
+/// registrations, with scope and build validation of the service provider
+/// turned on.
 /// </summary>
 public static class CommandTestHost
 {
@@ -24,10 +24,7 @@ public static class CommandTestHost
     {
         ArgumentNullException.ThrowIfNull(configure);
 
-        HostApplicationBuilder builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings
-        {
-            EnvironmentName = Environments.Development,
-        });
+        HostApplicationBuilder builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
 
         builder.Services.AddCommands();
         configure(builder.Services);
