@@ -73,8 +73,9 @@ return Results.Json(result.Problem, statusCode: (int)result.Status);
 measurement and log lines for every dispatch, all under `CommandTelemetry.Name`
 (`ArchPillar.Extensions.Commands`). It requires logging (`ILoggerFactory`) and
 metrics (`IMeterFactory`), which every host registers; on a bare
-`ServiceCollection`, call `AddLogging()` and `AddMetrics()`. Subscribe via
-OpenTelemetry to capture every dispatch:
+`ServiceCollection`, call `AddLogging()` and `AddMetrics()`. The log lines go
+through `Microsoft.Extensions.Logging.Abstractions`, which the package depends
+on. Subscribe via OpenTelemetry to capture every dispatch:
 
 ```csharp
 builder.Services.AddOpenTelemetry()

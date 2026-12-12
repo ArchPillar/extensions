@@ -124,7 +124,7 @@ public sealed class CreateOrderHandler(OrderContext context)
     public override async Task<OperationResult<Guid>> HandleAsync(CreateOrder command, CancellationToken cancellationToken)
     {
         var customer = await context.Customers.FindAsync([command.Customer], cancellationToken);
-        EnsureFound(customer, "Customer not found.");        // throws → caught by the exception middleware
+        EnsureFound(customer, "Customer not found.");        // throws → caught by dispatch validation
 
         var order = new Order(customer, command.Quantity);
         context.Orders.Add(order);

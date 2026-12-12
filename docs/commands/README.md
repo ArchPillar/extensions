@@ -48,7 +48,7 @@ public sealed class CreateOrderHandler(OrderContext context)
     public override async Task<OperationResult<Guid>> HandleAsync(CreateOrder command, CancellationToken cancellationToken)
     {
         var customer = await context.Customers.FindAsync([command.Customer], cancellationToken);
-        EnsureFound(customer, "Customer not found.");        // throws → caught by the exception middleware
+        EnsureFound(customer, "Customer not found.");        // throws → caught by dispatch validation
 
         var order = new Order(customer, command.Quantity);
         context.Orders.Add(order);
@@ -88,7 +88,7 @@ return Results.Json(result.Problem, statusCode: (int)result.Status);
 | [Validation](features.md#validation) | Handler-side `ValidateAsync` with composable helpers, `[CallerArgumentExpression]` field capture, and automatic status precedence. |
 | [Validate without handling](features.md#validate-without-handling) | `ICommandDispatcher.ValidateAsync` / `ValidateBatchAsync` run the same pipeline and validation as a real dispatch and stop before the handler: the failure `SendAsync` would return, or `Ok`. |
 | [Cross-cutting middleware](features.md#cross-cutting-middleware) | Transactions, logging, authorization, retry as `IPipelineMiddleware<CommandContext>` on the shared pipeline. |
-| [Result transport and exceptions](features.md#result-transport-and-exceptions) | Return or throw failures; the exception middleware unwraps `OperationException` and turns other throws into 500s. A broken dispatch (no handler, no result) is a 500 with its own problem type. |
+| [Result transport and exceptions](features.md#result-transport-and-exceptions) | Return or throw failures; dispatch validation unwraps `OperationException` and turns other throws into 500s. A broken dispatch (no handler, no result) is a 500 with its own problem type. |
 | [Batch handling](features.md#batch-handling) | `SendBatchAsync` with an optional `IBatchCommandHandler` for atomic bulk writes; without one, every item is validated before any is handled, with errors keyed by item index. |
 | [Telemetry](features.md#telemetry) | A span, a duration measurement and log lines for every dispatch, under one name (`CommandTelemetry.Name`); server errors are logged with their exception. |
 | [Cancellation](features.md#cancellation) | `CancellationToken` flows through every middleware and handler; cancellation propagates unchanged. |

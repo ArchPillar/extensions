@@ -55,7 +55,9 @@ shifts that the type signatures alone don't reveal.
   `ILoggerFactory` and an `IMeterFactory` from the container. Every host
   registers both; a bare `ServiceCollection` must call `AddLogging()` and
   `AddMetrics()`, or `ValidateOnBuild` fails naming the missing one (without
-  it, the first dispatch fails).
+  it, the first dispatch fails). The package now depends on
+  `Microsoft.Extensions.Logging.Abstractions`; `IMeterFactory` comes from the
+  BCL (`System.Diagnostics.Metrics`).
 - **`CommandActivitySource` is now `CommandTelemetry`.** It names all of
   Commands' telemetry; `Name` is unchanged (`"ArchPillar.Extensions.Commands"`),
   so `AddSource(CommandTelemetry.Name)` subscribes to the same spans.

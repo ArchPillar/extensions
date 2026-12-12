@@ -266,7 +266,7 @@ nested dispatch gets a savepoint, so its failure undoes only its own writes,
 and the outer dispatch still decides whether everything commits. Where the
 provider has no savepoints, the nested dispatch joins the outer transaction.
 The `catch` matters: an exception passes through this middleware before the
-built-in exception middleware turns it into a result.
+built-in dispatch validation turns it into a result.
 
 A savepoint rollback undoes the database writes, not the entities EF Core
 tracks in memory: after a nested failure, the `DbContext` still holds the
