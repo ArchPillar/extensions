@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using ArchPillar.Extensions.Commands.Internal;
 using ArchPillar.Extensions.Pipelines;
 
 namespace ArchPillar.Extensions.Commands.Middlewares;

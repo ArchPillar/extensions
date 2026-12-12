@@ -4,7 +4,7 @@ using System.Diagnostics.Metrics;
 using ArchPillar.Extensions.Operations;
 using Microsoft.Extensions.Logging;
 
-namespace ArchPillar.Extensions.Commands.Middlewares;
+namespace ArchPillar.Extensions.Commands.Internal;
 
 // Commands' telemetry for one container, all under CommandTelemetry.Name: the
 // activity source, the meter with the dispatch duration histogram, and the
