@@ -14,6 +14,7 @@ public class BatchDispatcherBenchmarks
     private ICommandDispatcher _fanOutDispatcher = null!;
     private ICommandDispatcher _batchDispatcher = null!;
     private NoopCommand[] _commands = null!;
+    private IDispatchable[] _dispatchables = null!;
 
     [Params(1, 16, 256)]
     public int BatchSize { get; set; }
@@ -41,6 +42,8 @@ public class BatchDispatcherBenchmarks
         {
             _commands[i] = new NoopCommand();
         }
+
+        _dispatchables = [.. _commands];
     }
 
     [GlobalCleanup]
@@ -60,6 +63,10 @@ public class BatchDispatcherBenchmarks
     public Task<OperationResult> SendBatchAsync_BatchHandlerAsync()
         => _batchDispatcher.SendBatchAsync(_commands);
 
+    [Benchmark]
+    public Task<OperationResult> SendBatchAsync_BatchHandlerDispatchableListAsync()
+        => _batchDispatcher.SendBatchAsync(_dispatchables);
+
     public sealed record NoopCommand : ICommand;
 
     public sealed class NoopHandler : ICommandHandler<NoopCommand>
@@ -73,6 +80,13 @@ public class BatchDispatcherBenchmarks
         public Task<OperationResult> HandleBatchAsync(
             IReadOnlyList<NoopCommand> commands,
             CancellationToken cancellationToken)
-            => OperationResult.Ok();
+        {
+            for (var i = 0; i < commands.Count; i++)
+            {
+                ArgumentNullException.ThrowIfNull(commands[i]);
+            }
+
+            return OperationResult.Ok();
+        }
     }
 }
