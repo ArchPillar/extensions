@@ -1,9 +1,11 @@
 using System.Diagnostics;
+using System.Diagnostics.Metrics;
 using ArchPillar.Extensions.Commands.Testing;
 using ArchPillar.Extensions.Commands.Validation;
 using ArchPillar.Extensions.Operations;
 using ArchPillar.Extensions.Pipelines;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.Metrics.Testing;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Testing;
@@ -251,6 +253,105 @@ public class CommandTelemetryMiddlewareTests
         Assert.Contains(exceptionEvent.Tags, tag => tag.Key == "exception.type" && Equals(tag.Value, typeof(InvalidOperationException).FullName));
     }
 
+    [Fact]
+    public async Task SendAsync_RecordsTheDurationTaggedWithTypeStatusAndKindAsync()
+    {
+        using IHost host = CommandTestHost.Create(services => services.AddCommandHandler<TelemetryProbe, TelemetryProbeHandler>());
+        using MetricCollector<double> collector = DurationCollector(host);
+
+        await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new TelemetryProbe()));
+
+        CollectedMeasurement<double> measurement = Assert.Single(collector.GetMeasurementSnapshot());
+        Assert.True(measurement.Value >= 0);
+        Assert.Equal(typeof(TelemetryProbe).FullName, measurement.Tags[CommandTelemetry.CommandTypeTag]);
+        Assert.Equal((int)OperationStatus.NoContent, measurement.Tags[CommandTelemetry.StatusTag]);
+        Assert.Equal("command", measurement.Tags[CommandTelemetry.DispatchKindTag]);
+    }
+
+    [Fact]
+    public async Task ValidateAsync_TagsTheMeasurementAsAValidationAsync()
+    {
+        using IHost host = CommandTestHost.Create(services => services.AddCommandHandler<TelemetryProbe, TelemetryProbeHandler>());
+        using MetricCollector<double> collector = DurationCollector(host);
+
+        await host.Services.DispatchAsync(dispatcher => dispatcher.ValidateAsync(new TelemetryProbe()));
+
+        CollectedMeasurement<double> measurement = Assert.Single(collector.GetMeasurementSnapshot());
+        Assert.Equal("validation", measurement.Tags[CommandTelemetry.DispatchKindTag]);
+    }
+
+    [Fact]
+    public async Task SendBatchAsync_RecordsOneMeasurementTaggedAsABatchAsync()
+    {
+        using IHost host = CommandTestHost.Create(services => services.AddCommandHandler<TelemetryProbe, TelemetryProbeHandler>());
+        using MetricCollector<double> collector = DurationCollector(host);
+
+        await host.Services.DispatchAsync(dispatcher => dispatcher.SendBatchAsync<TelemetryProbe>([new(), new()]));
+
+        CollectedMeasurement<double> measurement = Assert.Single(collector.GetMeasurementSnapshot());
+        Assert.Equal("batch", measurement.Tags[CommandTelemetry.DispatchKindTag]);
+    }
+
+    [Fact]
+    public async Task SendAsync_StatusOutsideTheEnum_TagsItsNumberAsync()
+    {
+        using IHost host = CommandTestHost.Create(services => services.AddCommandHandler<OddStatusProbe, OddStatusProbeHandler>());
+        using MetricCollector<double> collector = DurationCollector(host);
+
+        await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new OddStatusProbe()));
+
+        CollectedMeasurement<double> measurement = Assert.Single(collector.GetMeasurementSnapshot());
+        Assert.Equal(OddStatusProbeHandler.Status, measurement.Tags[CommandTelemetry.StatusTag]);
+    }
+
+    [Fact]
+    public async Task SendAsync_DispatchCancelled_RecordsNoMeasurementAsync()
+    {
+        using IHost host = CommandTestHost.Create(services => services.AddCommandHandler<CancelledProbe, CancelledProbeHandler>());
+        using MetricCollector<double> collector = DurationCollector(host);
+        using var cancellation = new CancellationTokenSource();
+        await cancellation.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new CancelledProbe(), cancellation.Token)));
+
+        Assert.Empty(collector.GetMeasurementSnapshot());
+    }
+
+    [Fact]
+    public async Task SendAsync_NestedDispatch_RecordsOneMeasurementPerDispatchAsync()
+    {
+        using IHost host = CommandTestHost.Create(services =>
+        {
+            services.AddCommandHandler<NestingProbe, NestingProbeHandler>();
+            services.AddCommandHandler<TelemetryProbe, TelemetryProbeHandler>();
+        });
+        using MetricCollector<double> collector = DurationCollector(host);
+
+        await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new NestingProbe()));
+
+        // The inner dispatch ends first, so it is recorded first.
+        string?[] expected = [typeof(TelemetryProbe).FullName, typeof(NestingProbe).FullName];
+        string?[] recorded = [.. collector.GetMeasurementSnapshot().Select(measurement => (string?)measurement.Tags[CommandTelemetry.CommandTypeTag])];
+        Assert.Equal(expected, recorded);
+    }
+
+    [Fact]
+    public async Task DispatchDuration_IsInSecondsWithRequestDurationBucketsAsync()
+    {
+        using IHost host = CommandTestHost.Create(services => services.AddCommandHandler<TelemetryProbe, TelemetryProbeHandler>());
+        using MetricCollector<double> collector = DurationCollector(host);
+
+        await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new TelemetryProbe()));
+
+        Histogram<double> histogram = Assert.IsType<Histogram<double>>(collector.Instrument);
+        Assert.Equal("s", histogram.Unit);
+        double[] expected = [0.005, 0.01, 0.025, 0.05, 0.075, 0.1, 0.25, 0.5, 0.75, 1, 2.5, 5, 7.5, 10];
+        Assert.Equal(expected, histogram.Advice?.HistogramBucketBoundaries);
+    }
+
+    private static MetricCollector<double> DurationCollector(IHost host)
+        => new(host.Services.GetRequiredService<IMeterFactory>(), CommandTelemetry.Name, CommandTelemetry.DispatchDuration);
+
     private static IHost CreateLoggingHost(Action<IServiceCollection> configure)
         => CommandTestHost.Create(services =>
         {
@@ -316,6 +417,30 @@ public class CommandTelemetryMiddlewareTests
 
         public override Task<OperationResult> HandleAsync(CrashingProbe command, CancellationToken cancellationToken)
             => throw new InvalidOperationException(Message);
+    }
+
+    private sealed record OddStatusProbe : ICommand;
+
+    private sealed class OddStatusProbeHandler : CommandHandlerBase<OddStatusProbe>
+    {
+        public const int Status = 599;
+
+        public override Task ValidateAsync(OddStatusProbe command, IValidationContext context, CancellationToken cancellationToken)
+            => Task.CompletedTask;
+
+        public override Task<OperationResult> HandleAsync(OddStatusProbe command, CancellationToken cancellationToken)
+            => Task.FromResult(new OperationResult { Status = (OperationStatus)Status });
+    }
+
+    private sealed record NestingProbe : ICommand;
+
+    private sealed class NestingProbeHandler(ICommandDispatcher dispatcher) : CommandHandlerBase<NestingProbe>
+    {
+        public override Task ValidateAsync(NestingProbe command, IValidationContext context, CancellationToken cancellationToken)
+            => Task.CompletedTask;
+
+        public override Task<OperationResult> HandleAsync(NestingProbe command, CancellationToken cancellationToken)
+            => dispatcher.SendAsync(new TelemetryProbe(), cancellationToken);
     }
 
     private sealed record CancelledProbe : ICommand;

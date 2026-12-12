@@ -31,6 +31,12 @@ shifts that the type signatures alone don't reveal.
   validation), the `IServiceProvider.DispatchAsync` extension (one
   dispatch per scope), and `CommandActivityRecorder` (command activities,
   filtered by command type). Depends on `Microsoft.Extensions.Hosting`.
+- **A dispatch duration metric.** Every dispatch records its duration, in
+  seconds, on the `archpillar.commands.dispatch.duration` histogram
+  (`CommandTelemetry.DispatchDuration`), on the meter named
+  `CommandTelemetry.Name`, tagged with `command.type`, `command.status` and
+  `command.dispatch.kind` (`CommandTelemetry.DispatchKindTag`). Its count is the
+  throughput. Bucket advice follows ASP.NET Core's request duration.
 - **Command logs.** The telemetry middleware logs every dispatch in the
   `ArchPillar.Extensions.Commands` category through source-generated
   `[LoggerMessage]` methods: event 1 `DispatchEnded` (Debug: command type,
@@ -45,10 +51,11 @@ shifts that the type signatures alone don't reveal.
 
 ### Breaking changes
 
-- **`AddCommands()` requires logging.** The telemetry middleware needs an
-  `ILoggerFactory` from the container. Every host registers one; a bare
-  `ServiceCollection` must call `AddLogging()`, or `ValidateOnBuild` fails
-  naming `ILoggerFactory` (without it, the first dispatch fails).
+- **`AddCommands()` requires logging and metrics.** Telemetry needs an
+  `ILoggerFactory` and an `IMeterFactory` from the container. Every host
+  registers both; a bare `ServiceCollection` must call `AddLogging()` and
+  `AddMetrics()`, or `ValidateOnBuild` fails naming the missing one (without
+  it, the first dispatch fails).
 - **`CommandActivitySource` is now `CommandTelemetry`.** It names all of
   Commands' telemetry; `Name` is unchanged (`"ArchPillar.Extensions.Commands"`),
   so `AddSource(CommandTelemetry.Name)` subscribes to the same spans.
@@ -230,6 +237,9 @@ shifts that the type signatures alone don't reveal.
 
 ### Telemetry
 
+- **The activity source is created per container** and disposed with it,
+  together with the meter, by the container's telemetry singleton. Listeners
+  match it by name, as before.
 - **The telemetry middleware always observes.** It used to pass through
   when no listener was attached; it now always awaits the pipeline, since it
   also logs. On a handler that awaits, that is one more suspended async step

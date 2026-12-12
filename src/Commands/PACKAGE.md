@@ -69,20 +69,24 @@ return Results.Json(result.Problem, statusCode: (int)result.Status);
 
 ## Telemetry
 
-`AddCommands()` registers the built-in telemetry: a span for every dispatch and
-log lines, both under `CommandTelemetry.Name` (`ArchPillar.Extensions.Commands`).
-It requires logging (`ILoggerFactory`), which every host registers; on a bare
-`ServiceCollection`, call `AddLogging()`. Subscribe via OpenTelemetry to capture
-every dispatch:
+`AddCommands()` registers the built-in telemetry: a span, a duration
+measurement and log lines for every dispatch, all under `CommandTelemetry.Name`
+(`ArchPillar.Extensions.Commands`). It requires logging (`ILoggerFactory`) and
+metrics (`IMeterFactory`), which every host registers; on a bare
+`ServiceCollection`, call `AddLogging()` and `AddMetrics()`. Subscribe via
+OpenTelemetry to capture every dispatch:
 
 ```csharp
-builder.Services.AddOpenTelemetry().WithTracing(b => b
-    .AddSource(CommandTelemetry.Name)
-    .AddOtlpExporter());
+builder.Services.AddOpenTelemetry()
+    .WithTracing(b => b.AddSource(CommandTelemetry.Name))
+    .WithMetrics(b => b.AddMeter(CommandTelemetry.Name))
+    .UseOtlpExporter();
 ```
 
-Every dispatch logs a Debug line with its status and elapsed time; a server
-error (5xx) logs an Error line with its exception.
+Durations go to the `archpillar.commands.dispatch.duration` histogram, in
+seconds, tagged with the command type, status and dispatch kind. Every dispatch
+logs a Debug line with its status and elapsed time; a server error (5xx) logs
+an Error line with its exception.
 
 ## Documentation
 

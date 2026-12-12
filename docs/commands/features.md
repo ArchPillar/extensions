@@ -484,13 +484,22 @@ OperationResult<IReadOnlyList<Guid>> result = await dispatcher.SendBatchAsync<Cr
 `AddCommands()` registers the built-in telemetry middleware. It observes every
 dispatch under one name, `CommandTelemetry.Name`
 (`"ArchPillar.Extensions.Commands"`): a span on the Commands-owned
-`ActivitySource`, and log lines in that logger category. It runs first, so it
-sees every dispatch's final result, and it never changes it.
+`ActivitySource`, a duration on the `Meter` of that name, and log lines in that
+logger category. It runs first, so it sees every dispatch's final result, and
+it never changes it.
 
-Telemetry requires logging: `AddCommands()` needs an `ILoggerFactory` in the
-container. Every host registers one. On a bare `ServiceCollection` (a
-benchmark, say), call `services.AddLogging()`; otherwise building the provider
-with `ValidateOnBuild` fails, naming `ILoggerFactory`.
+Telemetry requires logging and metrics: `AddCommands()` needs an
+`ILoggerFactory` and an `IMeterFactory` in the container. Every host registers
+both. On a bare `ServiceCollection` (a benchmark, say), call
+`services.AddLogging()` and `services.AddMetrics()`; otherwise building the
+provider with `ValidateOnBuild` fails, naming the missing one.
+
+```csharp
+builder.Services.AddOpenTelemetry()
+    .WithTracing(tracing => tracing.AddSource(CommandTelemetry.Name))
+    .WithMetrics(metrics => metrics.AddMeter(CommandTelemetry.Name))
+    .UseOtlpExporter();
+```
 
 ### Traces
 
@@ -508,11 +517,24 @@ also gets an `exception` event with its type, message and stack trace. A
 command dispatched from inside a handler gets its own activity, a child of the
 outer one.
 
-```csharp
-builder.Services.AddOpenTelemetry().WithTracing(tracing => tracing
-    .AddSource(CommandTelemetry.Name)
-    .AddOtlpExporter());
-```
+### Metrics
+
+Every dispatch records its duration, in seconds, on the
+`archpillar.commands.dispatch.duration` histogram (`CommandTelemetry.DispatchDuration`).
+A batch is one measurement. Each measurement carries:
+
+| Tag | Value |
+| --- | --- |
+| `command.type` | The full name of the command's runtime type |
+| `command.status` | The result's status, as its number (`200`, `404`, …) |
+| `command.dispatch.kind` | `command`, `batch`, `validation` or `batch validation` |
+
+The histogram's count is the throughput: dispatches per second, by command
+type, status and kind. Its bucket boundaries, from 5 ms to 10 s, are the ones
+ASP.NET Core advises for `http.server.request.duration`, so dispatch and request
+durations line up; override them with an OpenTelemetry view on
+`CommandTelemetry.DispatchDuration`. The histogram exports nothing until the
+first dispatch. A cancelled dispatch is not measured.
 
 ### Logs
 

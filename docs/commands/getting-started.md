@@ -206,12 +206,13 @@ Inside the router, two paths are chosen by what's registered. With a batch handl
 ## 8. Observe with OpenTelemetry
 
 ```csharp
-builder.Services.AddOpenTelemetry().WithTracing(b => b
-    .AddSource(CommandTelemetry.Name)
-    .AddOtlpExporter());
+builder.Services.AddOpenTelemetry()
+    .WithTracing(b => b.AddSource(CommandTelemetry.Name))
+    .WithMetrics(b => b.AddMeter(CommandTelemetry.Name))
+    .UseOtlpExporter();
 ```
 
-Every dispatch becomes an `Activity` named `Commands.<CommandTypeName>` with a `command.type` tag. It is also logged in the `ArchPillar.Extensions.Commands` category: a Debug line per dispatch with its status and elapsed time, and an Error line, with the exception, for every server error. Telemetry needs logging registered; every host has it, and a bare `ServiceCollection` calls `AddLogging()`.
+Every dispatch becomes an `Activity` named `Commands.<CommandTypeName>` with a `command.type` tag, and a measurement on the `archpillar.commands.dispatch.duration` histogram, tagged with the command type, status and dispatch kind. It is also logged in the `ArchPillar.Extensions.Commands` category: a Debug line per dispatch with its status and elapsed time, and an Error line, with the exception, for every server error. Telemetry needs logging and metrics registered; every host has both, and a bare `ServiceCollection` calls `AddLogging()` and `AddMetrics()`.
 
 ## 9. Validate handlers at startup (optional)
 

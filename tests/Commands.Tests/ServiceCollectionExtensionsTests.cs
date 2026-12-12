@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Diagnostics.Metrics;
 using ArchPillar.Extensions.Commands.Internal;
 using ArchPillar.Extensions.Commands.Testing;
 using ArchPillar.Extensions.Commands.Validation;
@@ -181,11 +182,24 @@ public class ServiceCollectionExtensionsTests
     public void AddCommands_WithoutLogging_FailsToBuildNamingTheLoggerFactory()
     {
         var services = new ServiceCollection();
+        services.AddMetrics();
         services.AddCommands();
 
         AggregateException exception = Assert.Throws<AggregateException>(() => services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true }));
 
         Assert.Contains(nameof(ILoggerFactory), exception.Message);
+    }
+
+    [Fact]
+    public void AddCommands_WithoutMetrics_FailsToBuildNamingTheMeterFactory()
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddCommands();
+
+        AggregateException exception = Assert.Throws<AggregateException>(() => services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true }));
+
+        Assert.Contains(nameof(IMeterFactory), exception.Message);
     }
 
     [Fact]

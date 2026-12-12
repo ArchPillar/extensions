@@ -30,10 +30,12 @@ public static class ServiceCollectionExtensions
     /// success of the wrong type. An empty batch never enters the pipeline:
     /// the dispatcher returns <c>NotModified</c> for it.
     /// <para>
-    /// Telemetry requires logging: an
-    /// <see cref="Microsoft.Extensions.Logging.ILoggerFactory"/> must be
-    /// registered. A host registers one; on a bare
-    /// <see cref="IServiceCollection"/>, call <c>AddLogging()</c>.
+    /// Telemetry requires logging and metrics: an
+    /// <see cref="Microsoft.Extensions.Logging.ILoggerFactory"/> and an
+    /// <see cref="System.Diagnostics.Metrics.IMeterFactory"/> must be
+    /// registered. A host registers both; on a bare
+    /// <see cref="IServiceCollection"/>, call <c>AddLogging()</c> and
+    /// <c>AddMetrics()</c>.
     /// </para>
     /// </remarks>
     /// <param name="services">The service collection.</param>
@@ -44,6 +46,7 @@ public static class ServiceCollectionExtensions
 
         services.TryAddSingleton<CommandRegistry>();
         services.TryAddScoped<ICommandDispatcher, CommandDispatcher>();
+        services.TryAddSingleton<CommandInstrumentation>();
         services.TryAddSingleton<CommandTelemetryMiddleware>();
         services.TryAddSingleton<DispatchValidationMiddleware>();
         services.TryAddScoped<CommandRouter>();

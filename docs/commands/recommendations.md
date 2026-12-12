@@ -423,19 +423,23 @@ at all still fails at dispatch, with a 500 whose problem type is
 ## Subscribe to telemetry from one source
 
 Every dispatch produces an `Activity` on `CommandTelemetry.Name`
-(`"ArchPillar.Extensions.Commands"`), and log lines in the logger category of
-the same name.
+(`"ArchPillar.Extensions.Commands"`), a duration measurement on the meter of
+the same name, and log lines in the logger category of the same name.
 
 ```csharp
-builder.Services.AddOpenTelemetry().WithTracing(tracing => tracing
-    .AddSource(CommandTelemetry.Name)
-    .AddOtlpExporter());
+builder.Services.AddOpenTelemetry()
+    .WithTracing(tracing => tracing.AddSource(CommandTelemetry.Name))
+    .WithMetrics(metrics => metrics.AddMeter(CommandTelemetry.Name))
+    .UseOtlpExporter();
 ```
 
 Each activity is named `Commands.<CommandTypeName>` and carries a
 `command.type` tag with the full type name. Combine with the equivalent
 `PipelineActivitySource` subscription if you also use bare pipelines for
 non-command workflows.
+
+Don't add a throughput counter: the duration histogram's count already gives
+dispatches per second, by command type, status and kind.
 
 Don't add a middleware that logs every failed dispatch: the built-in telemetry
 already logs each server error at Error, with its exception. Log rejections

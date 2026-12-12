@@ -4,27 +4,38 @@ namespace ArchPillar.Extensions.Commands;
 
 /// <summary>
 /// The names Commands' telemetry uses. <see cref="Name"/> names the
-/// <see cref="ActivitySource"/> every dispatch's span is started on and the
-/// logger category of every dispatch's log lines; subscribers (OpenTelemetry,
-/// a raw <see cref="ActivityListener"/>) reference it to activate tracing. The
-/// tag names are the ones a span carries.
+/// <see cref="ActivitySource"/> every dispatch's span is started on, the
+/// <see cref="System.Diagnostics.Metrics.Meter"/> its duration is recorded on,
+/// and the logger category of its log lines; subscribers (OpenTelemetry, a raw
+/// <see cref="ActivityListener"/> or <see cref="System.Diagnostics.Metrics.MeterListener"/>)
+/// reference it to activate tracing and metrics. The tag names are the ones a
+/// span or a measurement carries.
 /// </summary>
 /// <example>
 /// With OpenTelemetry:
 /// <code>
-/// builder.Services.AddOpenTelemetry().WithTracing(b => b
-///     .AddSource(CommandTelemetry.Name)
-///     .AddOtlpExporter());
+/// builder.Services.AddOpenTelemetry()
+///     .WithTracing(b => b.AddSource(CommandTelemetry.Name))
+///     .WithMetrics(b => b.AddMeter(CommandTelemetry.Name))
+///     .UseOtlpExporter();
 /// </code>
 /// </example>
 public static class CommandTelemetry
 {
     /// <summary>
     /// The name of Commands' telemetry: the <see cref="ActivitySource"/> the
-    /// dispatch spans are started on, and the category of the dispatch log
-    /// lines.
+    /// dispatch spans are started on, the
+    /// <see cref="System.Diagnostics.Metrics.Meter"/> the dispatch durations are
+    /// recorded on, and the category of the dispatch log lines.
     /// </summary>
     public const string Name = "ArchPillar.Extensions.Commands";
+
+    /// <summary>
+    /// The histogram every dispatch's duration is recorded on, in seconds.
+    /// Each measurement carries <see cref="CommandTypeTag"/>,
+    /// <see cref="StatusTag"/> and <see cref="DispatchKindTag"/>.
+    /// </summary>
+    public const string DispatchDuration = "archpillar.commands.dispatch.duration";
 
     /// <summary>
     /// The tag every dispatch's span carries: the full name of
@@ -34,10 +45,18 @@ public static class CommandTelemetry
     public const string CommandTypeTag = "command.type";
 
     /// <summary>
-    /// The tag a failed dispatch's span carries: the failure's
+    /// The tag every <see cref="DispatchDuration"/> measurement, and a failed
+    /// dispatch's span, carries: the result's
     /// <see cref="Operations.OperationStatus"/> as its number.
     /// </summary>
     public const string StatusTag = "command.status";
+
+    /// <summary>
+    /// The tag every <see cref="DispatchDuration"/> measurement carries: how
+    /// the command was dispatched, one of <c>command</c>, <c>batch</c>,
+    /// <c>validation</c> or <c>batch validation</c>.
+    /// </summary>
+    public const string DispatchKindTag = "command.dispatch.kind";
 
     /// <summary>
     /// The tag a batch dispatch's span carries: the number of commands in the
@@ -50,8 +69,4 @@ public static class CommandTelemetry
     /// <c>true</c>.
     /// </summary>
     public const string ValidateOnlyTag = "command.validate_only";
-
-    internal static readonly ActivitySource Instance = new(
-        Name,
-        typeof(CommandTelemetry).Assembly.GetName().Version?.ToString());
 }
