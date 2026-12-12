@@ -19,17 +19,37 @@ public class OperationResultTests
     [InlineData(OperationStatus.Created, true)]
     [InlineData(OperationStatus.Accepted, true)]
     [InlineData(OperationStatus.NoContent, true)]
+    [InlineData(OperationStatus.NotModified, true)]
+    [InlineData((OperationStatus)302, true)]
     [InlineData(OperationStatus.BadRequest, false)]
     [InlineData(OperationStatus.NotFound, false)]
     [InlineData(OperationStatus.UnprocessableEntity, false)]
     [InlineData(OperationStatus.InternalServerError, false)]
     [InlineData(OperationStatus.None, false)]
-    public void IsSuccess_FollowsHttp2xxRange(OperationStatus status, bool expectedSuccess)
+    public void IsSuccess_AnyStatus_FollowsTheStatus(OperationStatus status, bool expectedSuccess)
     {
         var result = new OperationResult { Status = status };
 
         Assert.Equal(expectedSuccess, result.IsSuccess);
         Assert.Equal(!expectedSuccess, result.IsFailure);
+    }
+
+    [Fact]
+    public void NotModified_Factory_IsASuccessWithoutProblem()
+    {
+        var result = OperationResult.NotModified();
+
+        Assert.Equal(OperationStatus.NotModified, result.Status);
+        Assert.True(result.IsSuccess);
+        Assert.Null(result.Problem);
+    }
+
+    [Fact]
+    public void ThrowIfFailed_NotModified_ReturnsTheResult()
+    {
+        var result = OperationResult.NotModified();
+
+        Assert.Same(result, result.ThrowIfFailed());
     }
 
     [Fact]
@@ -160,5 +180,48 @@ public class OperationResultTests
             result.ThrowIfFailed();
         });
         Assert.Same(result, ex.Result);
+    }
+
+    [Fact]
+    public void ThrowIfFailed_ExceptedStatus_ReturnsTheResult()
+    {
+        OperationFailure result = OperationResult.NotFound("missing");
+
+        OperationResult returned = result.ThrowIfFailed(except: OperationStatus.NotFound);
+
+        Assert.Same(result, returned);
+    }
+
+    [Fact]
+    public void ThrowIfFailed_OneOfSeveralExceptedStatuses_ReturnsTheResult()
+    {
+        OperationFailure result = OperationResult.Conflict("taken");
+
+        OperationResult returned = result.ThrowIfFailed(except: [OperationStatus.NotFound, OperationStatus.Conflict]);
+
+        Assert.Same(result, returned);
+    }
+
+    [Fact]
+    public void ThrowIfFailed_FailureNotExcepted_Throws()
+    {
+        OperationFailure result = OperationResult.Conflict("taken");
+
+        OperationException ex = Assert.Throws<OperationException>(() =>
+        {
+            result.ThrowIfFailed(except: OperationStatus.NotFound);
+        });
+
+        Assert.Same(result, ex.Result);
+    }
+
+    [Fact]
+    public void ThrowIfFailed_SuccessWithExceptions_ReturnsTheResult()
+    {
+        var result = OperationResult.Created();
+
+        OperationResult returned = result.ThrowIfFailed(except: OperationStatus.NotFound);
+
+        Assert.Same(result, returned);
     }
 }

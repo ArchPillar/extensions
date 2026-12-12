@@ -54,6 +54,7 @@ public enum OperationStatus
     Created = 201,
     Accepted = 202,
     NoContent = 204,
+    NotModified = 304,
     BadRequest = 400,
     Unauthorized = 401,
     Forbidden = 403,
@@ -72,17 +73,25 @@ public enum OperationStatus
 Because the underlying type is `int`, a code outside the named set round-trips through a cast
 — `(OperationStatus)418` — so a status arriving from an HTTP boundary is never lost. Success
 is defined numerically, not by enumeration: a status counts as success when its integer value
-is in `[200, 300)`.
+is in `[200, 400)`. Every 3xx counts, so a redirect status arriving from an HTTP boundary is not
+an error. `NotModified` (304, "the operation changed nothing") is the one 3xx in the named set:
+the redirects (301, 302, 303, 307, 308) need a target address a result cannot carry, and 300 is
+unused. Until 304 joined the set, a cast 3xx counted as a failure.
 
-`OperationStatusExtensions` is the single source of truth for the constant strings a status
-should carry on the wire:
+`OperationStatusExtensions` is the single source of truth for the class a status belongs to and
+for the constant strings it should carry on the wire:
 
 ```csharp
-public static string Type(this OperationStatus status);   // "not_found", "conflict", …
-public static string Title(this OperationStatus status);  // "Not Found", "Conflict", …
+public static bool IsSuccess(this OperationStatus status);       // [200, 400)
+public static bool IsClientError(this OperationStatus status);   // [400, 500)
+public static bool IsServerError(this OperationStatus status);   // [500, 600)
+public static string Type(this OperationStatus status);          // "not_found", "conflict", …
+public static string Title(this OperationStatus status);         // "Not Found", "Conflict", …
 ```
 
-The failure factories use these for the default `Problem.Type` and `Problem.Title`. Unknown
+`OperationResult.IsSuccess` asks `IsSuccess()`. `None` (0), 1xx and anything from 600 up are
+failures that belong to neither error class. The failure factories use `Type()` and `Title()`
+for the default `Problem.Type` and `Problem.Title`. Unknown
 statuses fall back to `status.ToString().ToLowerInvariant()` and `status.ToString()`.
 
 ## OperationResult / OperationResult&lt;TValue&gt;
@@ -99,17 +108,18 @@ public class OperationResult
     public OperationProblem? Problem { get; init; }
     public Exception? Exception { get; init; }      // [JsonIgnore]
 
-    public bool IsSuccess { get; }                  // (int)Status is >= 200 and < 300
+    public bool IsSuccess { get; }                  // Status.IsSuccess(): [200, 400)
     public bool IsFailure { get; }                  // !IsSuccess
 
-    public OperationResult ThrowIfFailed();
-    public void Unwrap();
+    public OperationResult ThrowIfFailed(params ReadOnlySpan<OperationStatus> except);
+    public virtual OperationResult<TValue> WithResult<TValue>();
 }
 
 public sealed class OperationResult<TValue> : OperationResult
 {
     public TValue? Value { get; init; }
-    public new TValue Unwrap();
+    public TValue Unwrap();
+    public override OperationResult<TOther> WithResult<TOther>();
 }
 ```
 
@@ -187,23 +197,32 @@ public static implicit operator OperationResult<TValue>(OperationFailure failure
 
 ## Unwrap semantics
 
-`Unwrap` is the boundary call that asserts success and surfaces the value:
+`Unwrap` is the boundary call that trades a typed result for its value:
 
-- `OperationResult.Unwrap()` returns `void` — it asserts success and throws
+- `OperationResult<TValue>.Unwrap()` returns the non-null `Value` on success and throws
   `OperationException` on failure (via `ThrowIfFailed`).
-- `OperationResult<TValue>.Unwrap()` (a `new` override) returns the non-null `Value` on
-  success, throws on failure.
-- `OperationResultExtensions.UnwrapAsync` are awaitable extensions on
-  `Task<OperationResult>` / `Task<OperationResult<TValue>>` that remove the
-  `(await …).Unwrap()` parenthesis dance.
+- `OperationResultExtensions.UnwrapAsync` is the awaitable extension on
+  `Task<OperationResult<TValue>>` that removes the `(await …).Unwrap()` parenthesis dance.
+- The non-generic `OperationResult` has no value to unwrap, so it has no `Unwrap`: asserting
+  its success is `ThrowIfFailed()` — one door for one job.
 
 ```csharp
-public static async Task UnwrapAsync(this Task<OperationResult> task);
 public static async Task<TValue> UnwrapAsync<TValue>(this Task<OperationResult<TValue>> task);
 ```
 
 Failure always becomes an `OperationException` carrying the original result, so a caller can
 catch it for status-aware handling or let it propagate.
+
+## WithResult semantics
+
+`WithResult<TValue>()` changes a result's type without losing a failure:
+
+- an `OperationResult<TValue>` returns itself (the override on `OperationResult<TValue>`
+  returns `this` when the types match, so no type test sits in the base class);
+- any other failure becomes a new `OperationResult<TValue>` carrying the same `Status`,
+  `Problem` and `Exception`;
+- a success of another type throws `InvalidOperationException` naming both types, because
+  there is no `TValue` value to carry.
 
 ## Factories
 
@@ -233,7 +252,7 @@ assembly. `Failed(exception)` captures the exception and uses its `Message` as t
 | `OperationFailure` | `sealed class : OperationResult` | Marker for known failures (conversion target). |
 | `OperationException` | `sealed class : Exception` | Carries a result through `throw`. |
 | `OperationResultExtensions` | `static class` | `UnwrapAsync` extensions. |
-| `OperationStatusExtensions` | `static class` | `Type()` / `Title()` defaults. |
+| `OperationStatusExtensions` | `static class` | `IsSuccess()` / `IsClientError()` / `IsServerError()`; `Type()` / `Title()` defaults. |
 
 ### Status checks and unwrap
 
@@ -241,10 +260,9 @@ assembly. `Failed(exception)` captures the exception and uses its `Message` as t
 | --- | --- |
 | `OperationResult.IsSuccess` | `bool` (get) |
 | `OperationResult.IsFailure` | `bool` (get) |
-| `OperationResult.ThrowIfFailed()` | `OperationResult` |
-| `OperationResult.Unwrap()` | `void` |
+| `OperationResult.ThrowIfFailed(params ReadOnlySpan<OperationStatus> except)` | `OperationResult` — throws on a failure whose status is not in `except` |
 | `OperationResult<TValue>.Unwrap()` | `TValue` |
-| `Task<OperationResult>.UnwrapAsync()` | `Task` |
+| `OperationResult.WithResult<TValue>()` | `OperationResult<TValue>` |
 | `Task<OperationResult<TValue>>.UnwrapAsync()` | `Task<TValue>` |
 
 ### Success factories
@@ -256,6 +274,7 @@ assembly. `Failed(exception)` captures the exception and uses its `Message` as t
 | `OperationResult.Created()` / `Created<TValue>(value)` | `OperationResult` / `OperationResult<TValue>` |
 | `OperationResult.Accepted()` / `Accepted<TValue>(value)` | `OperationResult` / `OperationResult<TValue>` |
 | `OperationResult.NoContent()` | `OperationResult` |
+| `OperationResult.NotModified()` | `OperationResult` |
 
 ### Failure factories (all return `OperationFailure`)
 

@@ -35,11 +35,15 @@ public sealed class OperationResult<TValue> : OperationResult
     /// <see cref="OperationException"/> on failure.
     /// </summary>
     /// <returns>The non-null payload.</returns>
-    public new TValue Unwrap()
+    public TValue Unwrap()
     {
         ThrowIfFailed();
         return Value!;
     }
+
+    /// <inheritdoc/>
+    public override OperationResult<TOther> WithResult<TOther>()
+        => this as OperationResult<TOther> ?? base.WithResult<TOther>();
 
     /// <summary>Wraps this typed result in a completed <see cref="Task{TResult}"/>.</summary>
     public static implicit operator Task<OperationResult<TValue>>(OperationResult<TValue> result)
