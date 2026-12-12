@@ -12,16 +12,18 @@ namespace ArchPillar.Extensions.Commands.Internal;
 // writes see the same data. A validate-only dispatch ends after validation.
 internal sealed class CommandRouter(IServiceProvider services) : IPipelineHandler<CommandContext>
 {
-    public async Task HandleAsync(CommandContext context, CancellationToken cancellationToken = default)
+    // Hands the dispatch to its path without awaiting it: one async layer
+    // fewer, which a handler that suspends would otherwise allocate.
+    public Task HandleAsync(CommandContext context, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(context);
 
         CommandRegistration registration = context.Registration
             ?? throw new UnreachableException("DispatchValidationMiddleware ends a dispatch that has no registration before the router runs.");
 
-        context.Result = context.BatchCommands is { } commands
-            ? await SendBatchAsync(registration, commands, context, cancellationToken)
-            : await SendOneAsync(registration, context.Command!, context, cancellationToken);
+        return context.BatchCommands is { } commands
+            ? RunBatchAsync(registration, commands, context, cancellationToken)
+            : RunOneAsync(registration, context.Command!, context, cancellationToken);
     }
 
     // Validation ends the dispatch with its failure, or with Ok when the
@@ -37,7 +39,9 @@ internal sealed class CommandRouter(IServiceProvider services) : IPipelineHandle
         return result is not null;
     }
 
-    private async ValueTask<OperationResult> SendOneAsync(
+    // Writes the dispatch's result: validation's when it ends the dispatch,
+    // else the handler's.
+    private async Task RunOneAsync(
         CommandRegistration registration,
         IDispatchable command,
         CommandContext context,
@@ -48,15 +52,17 @@ internal sealed class CommandRouter(IServiceProvider services) : IPipelineHandle
         await registration.ValidateAsync(handler, command, context.Validation, cancellationToken);
         if (EndsAfterValidation(context, out OperationResult? result))
         {
-            return result;
+            context.Result = result;
+            return;
         }
 
         OperationResult? handled = await registration.HandleAsync(handler, command, cancellationToken);
-        return handled ?? DispatchFailures.HandlerReturnedNull(
+        context.Result = handled ?? DispatchFailures.HandlerReturnedNull(
             registration.CommandType, handler.GetType(), nameof(ICommandHandler<>.HandleAsync));
     }
 
-    private ValueTask<OperationResult> SendBatchAsync(
+    // Writes the batch's result, from the batch handler or item by item.
+    private async Task RunBatchAsync(
         CommandRegistration registration,
         IReadOnlyList<IDispatchable> commands,
         CommandContext context,
@@ -64,9 +70,9 @@ internal sealed class CommandRouter(IServiceProvider services) : IPipelineHandle
     {
         ICommandHandler? batchHandler = registration.ResolveBatchHandler(services);
 
-        return batchHandler is null
-            ? SendItemByItemAsync(registration, commands, context, cancellationToken)
-            : SendToBatchHandlerAsync(registration, batchHandler, commands, context, cancellationToken);
+        context.Result = batchHandler is null
+            ? await SendItemByItemAsync(registration, commands, context, cancellationToken)
+            : await SendToBatchHandlerAsync(registration, batchHandler, commands, context, cancellationToken);
     }
 
     private static async ValueTask<OperationResult> SendToBatchHandlerAsync(

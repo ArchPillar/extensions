@@ -29,9 +29,10 @@ internal abstract class CommandRegistration(Type commandType)
         IValidationContext validation,
         CancellationToken cancellationToken);
 
-    // ValueTask, here and through the router: when the handler completes
-    // synchronously, passing its result on allocates no task. Each is awaited
-    // once, at once.
+    // ValueTask, here and on the router's batch path: when the handler
+    // completes synchronously, passing its result on allocates no task. Each
+    // is awaited once, at once. The router writes a single command's result
+    // to the context itself.
     public abstract ValueTask<OperationResult> HandleAsync(
         ICommandHandler handler,
         IDispatchable command,
