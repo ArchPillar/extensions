@@ -19,6 +19,7 @@ internal sealed class CommandInstrumentation : IDisposable
     private const string BatchKind = "batch";
     private const string ValidationKind = "validation";
     private const string BatchValidationKind = "batch validation";
+    private const string LoggedKey = "ArchPillar.Extensions.Commands.Logged";
 
     private static readonly string? _version = typeof(CommandInstrumentation).Assembly.GetName().Version?.ToString();
 
@@ -94,7 +95,7 @@ internal sealed class CommandInstrumentation : IDisposable
         var commandType = context.CommandType.FullName;
         if (result.Status.IsServerError())
         {
-            CommandLog.DispatchFailed(_logger, commandType, result.Status, result.Problem?.Detail, result.Exception);
+            CommandLog.DispatchFailed(_logger, commandType, result.Status, result.Problem?.Detail, NotYetLogged(result.Exception));
         }
 
         if (startTimestamp == 0)
@@ -141,6 +142,25 @@ internal sealed class CommandInstrumentation : IDisposable
     private static object StatusValue(OperationStatus status)
     {
         return _statusValues.TryGetValue(status, out var value) ? value : (int)status;
+    }
+
+    // A nested dispatch's failure reaches the dispatches around it carrying the
+    // same exception. The first to log it marks it in Exception.Data, so its
+    // stack trace is logged once; the others log their failure without it.
+    private static Exception? NotYetLogged(Exception? exception)
+    {
+        if (exception is null)
+        {
+            return null;
+        }
+
+        if (exception.Data.Contains(LoggedKey))
+        {
+            return null;
+        }
+
+        exception.Data[LoggedKey] = true;
+        return exception;
     }
 
     private static string DispatchKind(CommandContext context)

@@ -548,10 +548,12 @@ disabled level costs one check and no formatting.
 
 `DispatchKind` is `command`, `batch`, `validation` or `batch validation`. A
 4xx result — a validation failure, a not-found — is a business outcome, so it
-gets only the Debug line. A server error is logged once, here, with the
-exception that dispatch validation turned into the result, so the stack trace
-survives the conversion to a 500. A cancelled dispatch is not an outcome and
-logs nothing.
+gets only the Debug line. A server error is logged here, with the exception
+that dispatch validation turned into the result, so the stack trace survives
+the conversion to a 500. The stack trace is logged once: when a nested
+dispatch's failure becomes the outer dispatch's result, the outer Error line
+leaves the exception out (Commands marks a logged exception in its
+`Exception.Data`). A cancelled dispatch is not an outcome and logs nothing.
 
 To see the Debug lines for Commands alone, set its category's level:
 

@@ -42,7 +42,9 @@ shifts that the type signatures alone don't reveal.
   `[LoggerMessage]` methods: event 1 `DispatchEnded` (Debug: command type,
   dispatch kind, elapsed milliseconds, status) for every dispatch, and
   event 2 `DispatchFailed` (Error, with the result's exception) for a 5xx.
-  The stack trace of an exception turned into a 500 is now logged.
+  The stack trace of an exception turned into a 500 is now logged, once: an
+  outer dispatch that fails with a nested dispatch's exception logs its
+  Error line without it.
 - **Tag-name constants on `CommandTelemetry`**: `CommandTypeTag`
   (`"command.type"`, the full name of the command's runtime type, on every
   dispatch's span), `StatusTag` (`"command.status"`), `BatchSizeTag`

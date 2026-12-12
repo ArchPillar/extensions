@@ -189,6 +189,28 @@ public class CommandTelemetryMiddlewareTests
     }
 
     [Fact]
+    public async Task SendAsync_NestedDispatchThrows_LogsTheStackTraceOnceAsync()
+    {
+        using IHost host = CreateLoggingHost(services =>
+        {
+            services.AddCommandHandler<CrashNestingProbe, CrashNestingProbeHandler>();
+            services.AddCommandHandler<CrashingProbe, CrashingProbeHandler>();
+        });
+
+        await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new CrashNestingProbe()));
+
+        // Both dispatches fail with the same exception; the inner one ends first.
+        Assert.Collection(
+            CommandLogs(host).Where(log => log.Level == LogLevel.Error),
+            inner => Assert.IsType<InvalidOperationException>(inner.Exception),
+            outer =>
+            {
+                Assert.Equal(typeof(CrashNestingProbe).FullName, outer.GetStructuredStateValue("CommandType"));
+                Assert.Null(outer.Exception);
+            });
+    }
+
+    [Fact]
     public async Task SendAsync_NoHandler_LogsAnErrorWithoutAnExceptionAsync()
     {
         using IHost host = CreateLoggingHost(_ => { });
@@ -441,6 +463,17 @@ public class CommandTelemetryMiddlewareTests
 
         public override Task<OperationResult> HandleAsync(NestingProbe command, CancellationToken cancellationToken)
             => dispatcher.SendAsync(new TelemetryProbe(), cancellationToken);
+    }
+
+    private sealed record CrashNestingProbe : ICommand;
+
+    private sealed class CrashNestingProbeHandler(ICommandDispatcher dispatcher) : CommandHandlerBase<CrashNestingProbe>
+    {
+        public override Task ValidateAsync(CrashNestingProbe command, IValidationContext context, CancellationToken cancellationToken)
+            => Task.CompletedTask;
+
+        public override Task<OperationResult> HandleAsync(CrashNestingProbe command, CancellationToken cancellationToken)
+            => dispatcher.SendAsync(new CrashingProbe(), cancellationToken);
     }
 
     private sealed record CancelledProbe : ICommand;
