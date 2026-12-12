@@ -19,13 +19,13 @@ public sealed class CommandActivityRecorder : IDisposable
     private readonly ActivityListener _listener;
 
     /// <summary>
-    /// Starts recording every activity on <see cref="CommandActivitySource.Name"/>.
+    /// Starts recording every activity on <see cref="CommandTelemetry.Name"/>.
     /// </summary>
     public CommandActivityRecorder()
     {
         _listener = new ActivityListener
         {
-            ShouldListenTo = static source => source.Name == CommandActivitySource.Name,
+            ShouldListenTo = static source => source.Name == CommandTelemetry.Name,
             Sample = static (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
             ActivityStopped = _stopped.Enqueue,
         };
@@ -42,7 +42,7 @@ public sealed class CommandActivityRecorder : IDisposable
         where TCommand : IDispatchable
     {
         var commandType = typeof(TCommand).FullName;
-        return [.. _stopped.Where(activity => Equals(activity.GetTagItem(CommandActivitySource.CommandTypeTag), commandType))];
+        return [.. _stopped.Where(activity => Equals(activity.GetTagItem(CommandTelemetry.CommandTypeTag), commandType))];
     }
 
     /// <summary>Stops recording. The activities already recorded stay available.</summary>

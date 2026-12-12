@@ -20,7 +20,7 @@ public class CommandActivityRecorderTests
         await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new Beta()));
 
         Activity activity = Assert.Single(recorder.For<Alpha>());
-        Assert.Equal(typeof(Alpha).FullName, activity.GetTagItem(CommandActivitySource.CommandTypeTag));
+        Assert.Equal(typeof(Alpha).FullName, activity.GetTagItem(CommandTelemetry.CommandTypeTag));
     }
 
     [Fact]

@@ -8,7 +8,7 @@ Demonstrates ArchPillar.Extensions.Commands inside a `Microsoft.Extensions.Hosti
 - Per-handler validation via the `IValidationContext` fluent helpers.
 - Implicit conversion of `OperationResult` to `Task<OperationResult>` on the sync `NoContent()` return path.
 - `throw OperationResult` — unwrapped to an `OperationException`, caught by the exception middleware and turned back into an `OperationResult`.
-- Telemetry: every dispatch produces an `Activity` on `CommandActivitySource.Name`.
+- Telemetry: every dispatch produces an `Activity` on `CommandTelemetry.Name`.
 - Optional batch handler: `CreateOrderBatchHandler` for atomic bulk inserts — one invalid item rejects the whole batch.
 
 ## Running

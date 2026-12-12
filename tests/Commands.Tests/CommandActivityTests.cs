@@ -18,7 +18,7 @@ public class CommandActivityTests
 
         Activity activity = Assert.Single(recorder.For<TelemetryProbe>());
         Assert.Equal("Commands.TelemetryProbe", activity.DisplayName);
-        Assert.Equal(typeof(TelemetryProbe).FullName, activity.GetTagItem(CommandActivitySource.CommandTypeTag));
+        Assert.Equal(typeof(TelemetryProbe).FullName, activity.GetTagItem(CommandTelemetry.CommandTypeTag));
     }
 
     [Fact]
@@ -32,8 +32,8 @@ public class CommandActivityTests
 
         IReadOnlyList<Activity> activities = recorder.For<TelemetryProbe>();
         Assert.Equal(2, activities.Count);
-        Assert.True(activities[0].GetTagItem("command.validate_only") is true);
-        Assert.Null(activities[1].GetTagItem("command.validate_only"));
+        Assert.True(activities[0].GetTagItem(CommandTelemetry.ValidateOnlyTag) is true);
+        Assert.Null(activities[1].GetTagItem(CommandTelemetry.ValidateOnlyTag));
     }
 
     [Fact]
@@ -75,7 +75,7 @@ public class CommandActivityTests
         Activity activity = Assert.Single(recorder.For<TelemetryProbe>());
         Assert.Equal("Commands.TelemetryProbe", activity.DisplayName);
         Assert.Equal(ActivityStatusCode.Error, activity.Status);
-        Assert.Equal((int)OperationStatus.InternalServerError, activity.GetTagItem("command.status"));
+        Assert.Equal((int)OperationStatus.InternalServerError, activity.GetTagItem(CommandTelemetry.StatusTag));
     }
 
     [Fact]
@@ -98,7 +98,7 @@ public class CommandActivityTests
 
         Activity activity = Assert.Single(recorder.For<FailingProbe>());
         Assert.Equal(ActivityStatusCode.Error, activity.Status);
-        Assert.Equal((int)OperationStatus.Conflict, activity.GetTagItem("command.status"));
+        Assert.Equal((int)OperationStatus.Conflict, activity.GetTagItem(CommandTelemetry.StatusTag));
     }
 
     [Fact]

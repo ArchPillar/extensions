@@ -74,7 +74,7 @@ Subscribe via OpenTelemetry to capture every dispatch:
 
 ```csharp
 builder.Services.AddOpenTelemetry().WithTracing(b => b
-    .AddSource(CommandActivitySource.Name)
+    .AddSource(CommandTelemetry.Name)
     .AddOtlpExporter());
 ```
 

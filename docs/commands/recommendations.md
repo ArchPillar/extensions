@@ -422,13 +422,13 @@ at all still fails at dispatch, with a 500 whose problem type is
 
 ## Subscribe to telemetry from one source
 
-Every dispatch produces an `Activity` on `CommandActivitySource.Name`
+Every dispatch produces an `Activity` on `CommandTelemetry.Name`
 (`"ArchPillar.Extensions.Commands"`). When no listener is attached, the
 middleware is a zero-allocation pass-through.
 
 ```csharp
 builder.Services.AddOpenTelemetry().WithTracing(tracing => tracing
-    .AddSource(CommandActivitySource.Name)
+    .AddSource(CommandTelemetry.Name)
     .AddOtlpExporter());
 ```
 

@@ -53,10 +53,10 @@ builder.Services.AddOpenApi();
 WebApplication app = builder.Build();
 
 // Surface every command dispatch as a console activity. In a real service
-// this is where OpenTelemetry would attach via .AddSource(CommandActivitySource.Name).
+// this is where OpenTelemetry would attach via .AddSource(CommandTelemetry.Name).
 using var activityListener = new ActivityListener
 {
-    ShouldListenTo = source => source.Name == CommandActivitySource.Name,
+    ShouldListenTo = source => source.Name == CommandTelemetry.Name,
     Sample = static (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
     ActivityStopped = activity => app.Logger.LogInformation(
         "[activity] {Name} status={Status} duration={DurationMs}ms",

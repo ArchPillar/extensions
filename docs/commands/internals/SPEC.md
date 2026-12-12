@@ -241,7 +241,7 @@ Calling Pipelines' `AddPipeline<CommandContext, …>()` after `AddCommands()` re
 
 ## Telemetry
 
-`CommandActivitySource.Name = "ArchPillar.Extensions.Commands"`. Activities are started by `CommandActivityMiddleware` on the Commands-owned `ActivitySource` so subscribers can opt in to command dispatches without also receiving every other pipeline's activities. The activity is named after the command's runtime type and always carries `command.type` (its full name; the tag name is the public constant `CommandActivitySource.CommandTypeTag`) and, in batch dispatches, `command.batch.size`; a validate-only dispatch adds `command.validate_only` = `true` (the span name is the same). Failures are recorded back onto the activity: when dispatch validation absorbs a throw or ends the dispatch, or the router writes a failure result, the activity middleware reads `context.Result` after the inner chain returns and marks the activity as `Error` with the failure detail (plus a `command.status` tag). A command dispatched from inside a handler gets its own activity, a child of the outer one. When no listener is attached the middleware is a zero-allocation pass-through: the span name comes from the registration, built once per command type (a command with no registration builds it per dispatch, on the failure path).
+`CommandTelemetry.Name = "ArchPillar.Extensions.Commands"`. Activities are started by `CommandActivityMiddleware` on the Commands-owned `ActivitySource` so subscribers can opt in to command dispatches without also receiving every other pipeline's activities. The activity is named after the command's runtime type and always carries `command.type` (its full name; the tag name is the public constant `CommandTelemetry.CommandTypeTag`) and, in batch dispatches, `command.batch.size`; a validate-only dispatch adds `command.validate_only` = `true` (the span name is the same). Failures are recorded back onto the activity: when dispatch validation absorbs a throw or ends the dispatch, or the router writes a failure result, the activity middleware reads `context.Result` after the inner chain returns and marks the activity as `Error` with the failure detail (plus a `command.status` tag). A command dispatched from inside a handler gets its own activity, a child of the outer one. When no listener is attached the middleware is a zero-allocation pass-through: the span name comes from the registration, built once per command type (a command with no registration builds it per dispatch, on the failure path).
 
 ## Testing
 
@@ -249,7 +249,7 @@ Calling Pipelines' `AddPipeline<CommandContext, …>()` after `AddCommands()` re
 
 - `CommandTestHost.Create(Action<IServiceCollection>)` builds an `IHost` with `AddCommands()`, the caller's registrations, and service-provider validation turned on (`ValidateScopes`, `ValidateOnBuild`).
 - `IServiceProvider.DispatchAsync(Func<ICommandDispatcher, Task<TResult>>)` runs one dispatch in a fresh async scope.
-- `CommandActivityRecorder` listens to `CommandActivitySource.Name` while it is alive; `For<TCommand>()` filters the stopped activities by the `CommandTypeTag` tag, so it is safe under parallel tests and tells apart same-named commands in different classes.
+- `CommandActivityRecorder` listens to `CommandTelemetry.Name` while it is alive; `For<TCommand>()` filters the stopped activities by the `CommandTypeTag` tag, so it is safe under parallel tests and tells apart same-named commands in different classes.
 
 The library's own tests use the package, so it is exercised on every build.
 

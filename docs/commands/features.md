@@ -479,7 +479,7 @@ OperationResult<IReadOnlyList<Guid>> result = await dispatcher.SendBatchAsync<Cr
 
 `AddCommands()` registers `CommandActivityMiddleware`, which starts an `Activity`
 for every dispatch on the Commands-owned `ActivitySource`
-(`CommandActivitySource.Name == "ArchPillar.Extensions.Commands"`). Because the
+(`CommandTelemetry.Name == "ArchPillar.Extensions.Commands"`). Because the
 source is owned by this library, subscribers can opt into command dispatches
 without also receiving every other pipeline's activities. Each activity is named
 after the command's runtime type, `Commands.<CommandTypeName>`, and carries a
@@ -494,7 +494,7 @@ of the outer one.
 
 ```csharp
 builder.Services.AddOpenTelemetry().WithTracing(tracing => tracing
-    .AddSource(CommandActivitySource.Name)
+    .AddSource(CommandTelemetry.Name)
     .AddOtlpExporter());
 ```
 
@@ -604,7 +604,7 @@ OperationResult<Guid> result = await host.Services.DispatchAsync(
   fresh scope.
 - `CommandActivityRecorder` records the command activities that stop while it
   is alive. `For<TCommand>()` returns those of one command type, matched by the
-  full type name in the `CommandActivitySource.CommandTypeTag` tag, so tests
+  full type name in the `CommandTelemetry.CommandTypeTag` tag, so tests
   running in parallel, or a same-named command in another class, don't
   interfere.
 

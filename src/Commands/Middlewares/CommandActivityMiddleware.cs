@@ -3,7 +3,7 @@ using ArchPillar.Extensions.Pipelines;
 
 namespace ArchPillar.Extensions.Commands.Middlewares;
 
-// Starts an Activity on the Commands-owned CommandActivitySource for every
+// Starts an Activity on the Commands-owned activity source (CommandTelemetry.Name) for every
 // dispatch, so subscribers can listen to command dispatches without also
 // receiving every other pipeline's activities. Records failures from the result.
 internal sealed class CommandActivityMiddleware : IPipelineMiddleware<CommandContext>
@@ -16,7 +16,7 @@ internal sealed class CommandActivityMiddleware : IPipelineMiddleware<CommandCon
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(next);
 
-        Activity? activity = CommandActivitySource.Instance.StartActivity(
+        Activity? activity = CommandTelemetry.Instance.StartActivity(
             context.OperationName,
             context.ActivityKind,
             context.ParentContext);
@@ -50,7 +50,7 @@ internal sealed class CommandActivityMiddleware : IPipelineMiddleware<CommandCon
                 // whether the dispatch actually succeeded.
                 if (context.Result is { IsFailure: true } failure)
                 {
-                    activity.SetTag("command.status", (int)failure.Status);
+                    activity.SetTag(CommandTelemetry.StatusTag, (int)failure.Status);
                     activity.SetStatus(
                         ActivityStatusCode.Error,
                         failure.Problem?.Detail ?? failure.Status.ToString());

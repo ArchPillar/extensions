@@ -161,15 +161,15 @@ public sealed class CommandContext : IPipelineContext
     public void EnrichActivity(Activity activity)
     {
         ArgumentNullException.ThrowIfNull(activity);
-        activity.SetTag(CommandActivitySource.CommandTypeTag, CommandType.FullName);
+        activity.SetTag(CommandTelemetry.CommandTypeTag, CommandType.FullName);
         if (BatchCommands is not null)
         {
-            activity.SetTag("command.batch.size", BatchCommands.Count);
+            activity.SetTag(CommandTelemetry.BatchSizeTag, BatchCommands.Count);
         }
 
         if (IsValidateOnly)
         {
-            activity.SetTag("command.validate_only", true);
+            activity.SetTag(CommandTelemetry.ValidateOnlyTag, true);
         }
     }
 }

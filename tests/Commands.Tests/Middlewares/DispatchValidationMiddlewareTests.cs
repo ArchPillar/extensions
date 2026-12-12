@@ -47,7 +47,7 @@ public class DispatchValidationMiddlewareTests
 
         Activity span = Assert.Single(recorder.For<Unregistered>());
         Assert.Equal(ActivityStatusCode.Error, span.Status);
-        Assert.Equal(500, span.GetTagItem("command.status"));
+        Assert.Equal(500, span.GetTagItem(CommandTelemetry.StatusTag));
         Assert.Contains("Register one with AddCommandHandler", span.StatusDescription);
     }
 

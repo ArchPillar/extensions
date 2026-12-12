@@ -37,7 +37,7 @@ public class CommandPipelineBenchmarks
         {
             _listener = new ActivityListener
             {
-                ShouldListenTo = static source => source.Name == CommandActivitySource.Name,
+                ShouldListenTo = static source => source.Name == CommandTelemetry.Name,
                 Sample = static (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
             };
             ActivitySource.AddActivityListener(_listener);

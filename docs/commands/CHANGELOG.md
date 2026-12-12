@@ -31,12 +31,17 @@ shifts that the type signatures alone don't reveal.
   validation), the `IServiceProvider.DispatchAsync` extension (one
   dispatch per scope), and `CommandActivityRecorder` (command activities,
   filtered by command type). Depends on `Microsoft.Extensions.Hosting`.
-- **`CommandActivitySource.CommandTypeTag`** (`"command.type"`), the tag
-  every dispatch's activity carries with the full name of the command's
-  runtime type.
+- **Tag-name constants on `CommandTelemetry`**: `CommandTypeTag`
+  (`"command.type"`, the full name of the command's runtime type, on every
+  dispatch's span), `StatusTag` (`"command.status"`), `BatchSizeTag`
+  (`"command.batch.size"`) and `ValidateOnlyTag`
+  (`"command.validate_only"`).
 
 ### Breaking changes
 
+- **`CommandActivitySource` is now `CommandTelemetry`.** It names all of
+  Commands' telemetry; `Name` is unchanged (`"ArchPillar.Extensions.Commands"`),
+  so `AddSource(CommandTelemetry.Name)` subscribes to the same spans.
 - **`SendAsync(ICommand)` is now `SendAsync(IDispatchable)`, and
   `SendBatchAsync<TCommand>` constrains `TCommand` to `class, IDispatchable`**
   (it was `class, ICommand`). Calls compile unchanged; a custom

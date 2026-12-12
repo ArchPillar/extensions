@@ -22,7 +22,7 @@ using Microsoft.Extensions.Logging;
 //     OperationException, caught by dispatch validation and turned back into
 //     an OperationResult.
 //   - Telemetry: every dispatch produces an Activity on
-//     CommandActivitySource.Name.
+//     CommandTelemetry.Name.
 //   - Optional batch handler: CreateOrderBatchHandler implements
 //     IBatchCommandHandler<CreateOrder, Guid> for bulk inserts.
 //
@@ -31,7 +31,7 @@ using Microsoft.Extensions.Logging;
 
 using var listener = new ActivityListener
 {
-    ShouldListenTo = s => s.Name == CommandActivitySource.Name,
+    ShouldListenTo = s => s.Name == CommandTelemetry.Name,
     Sample = static (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
     ActivityStopped = a =>
     {

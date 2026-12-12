@@ -205,7 +205,7 @@ Inside the router, two paths are chosen by what's registered. With a batch handl
 
 ```csharp
 builder.Services.AddOpenTelemetry().WithTracing(b => b
-    .AddSource(CommandActivitySource.Name)
+    .AddSource(CommandTelemetry.Name)
     .AddOtlpExporter());
 ```
 
