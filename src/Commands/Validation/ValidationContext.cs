@@ -22,6 +22,13 @@ public sealed class ValidationContext : IValidationContext
     public void AddError(string? field, OperationError error)
     {
         ArgumentNullException.ThrowIfNull(error);
+        if ((int)error.Status < 400)
+        {
+            throw new ArgumentException(
+                $"{error.Status} is not a failure status: a validation error needs a status of 400 or above.",
+                nameof(error));
+        }
+
         (_entries ??= []).Add(new ValidationEntry(field, error));
     }
 }

@@ -33,10 +33,9 @@ public interface ICommandHandler<in TCommand> : ICommandHandler
     /// <summary>
     /// Validates the command before <see cref="HandleAsync"/> runs. Errors
     /// accumulated on <paramref name="context"/> short-circuit the pipeline;
-    /// the resulting <see cref="OperationResult.Status"/> is the
-    /// highest-precedence status across the accumulated entries (auth-class
-    /// failures win over shape failures), defaulting to
-    /// <see cref="OperationStatus.BadRequest"/> for shape errors.
+    /// the resulting <see cref="OperationResult.Status"/> is the leading
+    /// error's status: <c>401</c> and <c>403</c> first, otherwise the smallest
+    /// (see <see cref="ValidationContextExtensions.ToFailureResult"/>).
     /// </summary>
     /// <param name="command">The command to validate.</param>
     /// <param name="context">A context for accumulating validation errors.</param>

@@ -58,6 +58,21 @@ shifts that the type signatures alone don't reveal.
 
 ### Behaviour changes
 
+- **A validation failure's status comes from its errors: `401` and `403`
+  first, otherwise the smallest.** The precedence list
+  (`401 > 403 > 404 > 409 > 412 > 400 > 422`) and its default of `400` are
+  gone. A failure made only of `422` errors is now a `422` (it was `400`);
+  only `410`, `429` or a `5xx` → that status (it was `400`); a `404`, `409`
+  or `412` together with a `400` → `400` (it was the `404`/`409`/`412`).
+- **The validation problem body follows the errors.** One error gives the
+  problem its type and detail — a single field error too (it was
+  `validation`). Several errors give a generic `validation` problem listing
+  them all; errors without a field are listed under the key `""` (only the
+  top one used to be promoted and the rest dropped). A `401`/`403` failure
+  carries the access error alone (field errors used to be listed with it).
+- **A validation error with a status below 400 throws** `ArgumentException`
+  from `ValidationContext.AddError` (and so from `Require`); it used to be
+  reported as a `400`.
 - **A missing handler is a `command_handler_missing` failure.** A new
   built-in dispatch validation middleware, after telemetry and the
   exception middleware, finds the command's registration before your

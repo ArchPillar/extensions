@@ -106,13 +106,14 @@ public interface IBatchCommandHandler<in TCommand, TResult> : ICommandHandler
 
 Validation is part of the handler interface so validation can load entities from storage and validate against persisted state. The default `ValidateAsync` is a no-op; the optional `CommandHandlerBase<TCommand[, TResult]>` makes it abstract to nudge users into a deliberate choice.
 
-`IValidationContext` accumulates `(field?, OperationError)` entries — each error carries its own `OperationStatus` (set by the validator) and structured `Extensions`. The **router** calls `ValidateAsync` before invoking the handler. When entries are present, the router converts them via `ValidationContextExtensions.ToFailureResult()` into an `OperationResult` whose `Problem.Errors` is keyed by field name (RFC 7807 `application/problem+json` shape) and whose `Status` follows precedence:
+`IValidationContext` accumulates `(field?, OperationError)` entries — each error carries its own `OperationStatus` (set by the validator) and structured `Extensions`. An error's status is a failure status: `ValidationContext.AddError` throws `ArgumentException` for anything below 400, at the validator's line (a success status is never a validation error; warnings, if they come, get their own door). The **router** calls `ValidateAsync` before invoking the handler. When entries are present, the router converts them via `ValidationContextExtensions.ToFailureResult()` into an `OperationFailure` (RFC 7807 `application/problem+json` shape):
 
-```text
-401 Unauthorized > 403 Forbidden > 404 NotFound > 409 Conflict > 412 PreconditionFailed > 400 BadRequest > 422 UnprocessableEntity
-```
+- **Status** — the leading error's: `401` and `403` win over every other status; otherwise the smallest status wins. Every status has a place (`410`, `429`, a `5xx` included), and the order the errors were recorded in does not change the status.
+- **One error** describes the whole failure: the problem takes its `Type`/`Detail`/`Extensions`, and lists it under its field in `Problem.Errors` when it has one.
+- **A `401` or `403`** discards every other error: an unauthenticated or unauthorized caller learns nothing about the input or the entity. The problem describes the access failure alone.
+- **Several errors** make a generic problem — `Type` `validation`, `Detail` "One or more validation errors occurred." — listing every error in `Problem.Errors` keyed by field; errors without a field are listed under the empty key `""`. No single error's type or detail is promoted, so the body never contradicts its status.
 
-so an authorization failure wins over an input-shape failure. Top-level (non-field) errors promote their `Type`/`Detail`/`Extensions` onto `Problem.Type`/`Detail`/`Extensions`.
+The rule mirrors the order a web stack usually rejects in: who you are (401, 403), the input's shape (400), whether the target exists (404), its state (409, 412), the input's meaning (422).
 
 `ValidationExtensions` provides composable helpers, each carrying its own default status:
 
@@ -120,12 +121,12 @@ so an authorization failure wins over an input-shape failure. Top-level (non-fie
 | --- | --- | --- | --- |
 | `NotNull` / `NotEmpty` / `NotBlank` | `BadRequest` | yes (via `[CallerArgumentExpression]`) | shape |
 | `Range` / `MaxLength` / `MinLength` / `Matches` | `BadRequest` | yes | shape; populates `Extensions` (`min`/`max`/`actual`/`pattern`/`length`) |
-| `Exists<T>` | `NotFound` | no | top-level — emits a non-field error so `Problem.Type`/`Detail` carry the message |
+| `Exists<T>` | `NotFound` | no | top-level — a non-field error; alone, its message is the problem's `Type`/`Detail` |
 | `Authenticate` | `Unauthorized` | — | top-level |
 | `Authorize` | `Forbidden` | — | top-level |
 | `Conflict` | `Conflict` | — | top-level |
 | `Must` | `BadRequest` | optional | escape hatch |
-| `Require` | caller-supplied | optional | full escape hatch |
+| `Require` | caller-supplied (400 or above) | optional | full escape hatch; a status below 400 throws |
 
 All helpers return `IValidationContext` for chaining. The first parameter (the value being validated) becomes the field name automatically via `[CallerArgumentExpression]`. The top-level helpers send only their message: the source text of the condition never reaches the caller.
 
@@ -188,7 +189,7 @@ Inside the router, two paths are chosen by registration:
 
 - **Batch handler registered.** The router calls the batch handler's `ValidateAsync(IReadOnlyList<TCommand>, IValidationContext, …)`, and on success its `HandleBatchAsync(IReadOnlyList<TCommand>, …)`. The single-command `ICommandHandler<TCommand>.ValidateAsync` is *never* consulted on this path — the batch handler owns the rules, including any per-item checks (typically with index-keyed field names on the shared `IValidationContext`). All-or-nothing: if any validation entry was added, the handler is not invoked and the validation failure is the result. On success, the handler's return value is the result.
 - **No batch handler.** The router resolves the command handler once and works in two passes:
-  1. **Validate every item.** Each item's `ValidateAsync` receives its own view of the dispatch's validation context: the validator sees only that item's errors, and each error lands on `context.Validation` keyed by the item's index — `[2].field`, or `[2]` for an error with no field. With every entry index-keyed, the failure has no top-level error: its `Problem.Type` is `validation` and every message is in `Problem.Errors`. Any error stops the batch before an item is handled.
+  1. **Validate every item.** Each item's `ValidateAsync` receives its own view of the dispatch's validation context: the validator sees only that item's errors, and each error lands on `context.Validation` keyed by the item's index — `[2].field`, or `[2]` for an error with no field. Every entry is index-keyed, so every message is in `Problem.Errors`; the failure follows the [validation rules](#validation) — one error describes it, a `401`/`403` discards the rest, several make the generic `validation` problem. Any error stops the batch before an item is handled.
   2. **Handle every item.** Handling stops at the first failure, which is returned with an `index` extension naming the failed item. Items already handled are not rolled back unless your wrapping middleware does it (e.g. a transaction middleware seeing the failed result).
 
   On full success the result's status is the one every item returned, or `Ok` when they differ; the result-bearing form carries every item's value in input order.

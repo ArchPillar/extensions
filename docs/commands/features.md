@@ -170,12 +170,20 @@ validation.NotEmpty(command.Customer, field: "customer");    // field => "custom
 
 ### Status precedence
 
-Different errors can fire in one pass. The boundary picks the top-level status by
-precedence, so an authorization failure wins over a shape failure:
+Different errors can fire in one pass. The failure takes one status, by one rule:
+**`401` and `403` win; otherwise the smallest status wins.** The order you record
+the errors in does not matter. The problem body follows the errors:
 
-```text
-401 Unauthorized > 403 Forbidden > 404 NotFound > 409 Conflict > 412 PreconditionFailed > 400 BadRequest > 422 UnprocessableEntity
-```
+| Errors recorded | Status | Problem |
+| --- | --- | --- |
+| One error | its status | its type and detail; listed under its field when it has one |
+| A `401` or `403` among others | `401` / `403` | the access error alone — the caller learns nothing about the input or the entity |
+| Several errors | the smallest | type `validation`, "One or more validation errors occurred.", every error in `errors` by field (`""` for errors without one) |
+
+So a blank title on a note that does not exist is a `400` listing both errors;
+the same request from a caller who may not edit the note is a `403` and nothing
+else. A validation error's status is a failure status: recording one below `400`
+throws `ArgumentException`.
 
 > Validation runs *inside the router*, immediately before the handler. That
 > placement is deliberate: any user middleware that wraps the dispatch (a

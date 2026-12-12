@@ -311,6 +311,10 @@ public static class ValidationExtensions
     /// <paramref name="status"/>, <paramref name="type"/>, and
     /// <paramref name="detail"/> when <paramref name="condition"/> is <c>false</c>.
     /// </summary>
+    /// <remarks>
+    /// <paramref name="status"/> is a failure status (400 or above); recording
+    /// any other status throws <see cref="ArgumentException"/>.
+    /// </remarks>
     public static IValidationContext Require(
         this IValidationContext context,
         bool condition,

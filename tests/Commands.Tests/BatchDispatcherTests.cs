@@ -388,8 +388,8 @@ public class BatchDispatcherTests
             [new("c0"), new("c1"), new("c2") { Denied = true }]));
 
         Assert.Equal(OperationStatus.Forbidden, result.Status);
-        Assert.Equal("validation", result.Problem?.Type);
-        Assert.Equal("One or more validation errors occurred.", result.Problem?.Detail);
+        Assert.Equal("forbidden", result.Problem?.Type);
+        Assert.Equal("Not authorized.", result.Problem?.Detail);
         Assert.NotNull(result.Problem?.Errors);
         Assert.Equal("Not authorized.", result.Problem.Errors["[2]"][0].Detail);
     }
@@ -472,6 +472,20 @@ public class BatchDispatcherTests
     }
 
     [Fact]
+    public async Task SendBatchAsync_ItemValidatorRecordsASuccessStatus_ReturnsInternalServerErrorAsync()
+    {
+        var log = new OrderLog();
+        using IHost host = BuildOrderHost(log);
+
+        OperationResult result = await host.Services.DispatchAsync(dispatcher => dispatcher.SendBatchAsync<PlaceOrder>(
+            [new("c0"), new("c1") { ValidatorRecordsSuccess = true }]));
+
+        Assert.Equal(OperationStatus.InternalServerError, result.Status);
+        Assert.IsType<ArgumentException>(result.Exception);
+        Assert.Empty(log.Handled);
+    }
+
+    [Fact]
     public async Task SendBatchAsync_ItemByItem_HandlerReturnsNull_ReturnsResultMissingWithIndexAsync()
     {
         var log = new OrderLog();
@@ -531,6 +545,8 @@ public class BatchDispatcherTests
         public bool CancelsWhenHandled { get; init; }
 
         public bool HandlerReturnsNull { get; init; }
+
+        public bool ValidatorRecordsSuccess { get; init; }
     }
 
     private sealed class PlaceOrderHandler(OrderLog log) : CommandHandlerBase<PlaceOrder>
@@ -544,6 +560,11 @@ public class BatchDispatcherTests
             if (command.ValidatorThrows)
             {
                 throw new InvalidOperationException("The validator failed.");
+            }
+
+            if (command.ValidatorRecordsSuccess)
+            {
+                context.Require(false, OperationStatus.Ok, "fine", "Not a failure.");
             }
 
             context
