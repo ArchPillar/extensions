@@ -76,11 +76,12 @@ internal sealed class CommandDispatcher : ICommandDispatcher
     }
 
     // CommandContext.Result rejects a success of the wrong type where it is
-    // set, so lifting only changes the type of a failure.
+    // set, so lifting only changes the type of a failure. It awaits the
+    // pipeline itself: going through RunAsync would cost a second task.
     private async Task<OperationResult<TResult>> RunAsync<TResult>(CommandContext context, CancellationToken cancellationToken)
     {
-        OperationResult result = await RunAsync(context, cancellationToken);
-        return result.WithResult<TResult>();
+        await _pipeline.ExecuteAsync(context, cancellationToken);
+        return context.Result!.WithResult<TResult>();
     }
 
     private static CommandContext CreateBatchContext<TCommand>(IReadOnlyList<TCommand> commands, bool isValidateOnly)
