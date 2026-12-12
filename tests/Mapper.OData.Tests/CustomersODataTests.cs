@@ -11,7 +11,7 @@ namespace Mapper.WebShopODataSample;
 /// </summary>
 public sealed class CustomersODataTests : IClassFixture<WebShopODataFactory>
 {
-    private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
+    private static readonly JsonSerializerOptions _jsonOptions = new() { PropertyNameCaseInsensitive = true };
 
     private readonly HttpClient _client;
 
@@ -21,7 +21,7 @@ public sealed class CustomersODataTests : IClassFixture<WebShopODataFactory>
     }
 
     [Fact]
-    public async Task Get_ReturnsAllCustomers()
+    public async Task Get_ReturnsAllCustomersAsync()
     {
         List<CustomerProjection>? customers = await GetODataValueAsync<List<CustomerProjection>>("/odata/Customers");
 
@@ -30,7 +30,7 @@ public sealed class CustomersODataTests : IClassFixture<WebShopODataFactory>
     }
 
     [Fact]
-    public async Task Get_ComputesFullName()
+    public async Task Get_ComputesFullNameAsync()
     {
         List<CustomerProjection>? customers = await GetODataValueAsync<List<CustomerProjection>>("/odata/Customers");
 
@@ -40,7 +40,7 @@ public sealed class CustomersODataTests : IClassFixture<WebShopODataFactory>
     }
 
     [Fact]
-    public async Task Get_ComputesTotalOrders()
+    public async Task Get_ComputesTotalOrdersAsync()
     {
         List<CustomerProjection>? customers = await GetODataValueAsync<List<CustomerProjection>>("/odata/Customers");
 
@@ -54,7 +54,7 @@ public sealed class CustomersODataTests : IClassFixture<WebShopODataFactory>
     }
 
     [Fact]
-    public async Task Get_ComputesTotalSpent()
+    public async Task Get_ComputesTotalSpentAsync()
     {
         List<CustomerProjection>? customers = await GetODataValueAsync<List<CustomerProjection>>("/odata/Customers");
 
@@ -70,7 +70,7 @@ public sealed class CustomersODataTests : IClassFixture<WebShopODataFactory>
     }
 
     [Fact]
-    public async Task Filter_ByFullName_ReturnsMatchingCustomer()
+    public async Task Filter_ByFullName_ReturnsMatchingCustomerAsync()
     {
         List<CustomerProjection>? customers =
             await GetODataValueAsync<List<CustomerProjection>>("/odata/Customers?$filter=FullName eq 'Alice Smith'");
@@ -81,7 +81,7 @@ public sealed class CustomersODataTests : IClassFixture<WebShopODataFactory>
     }
 
     [Fact]
-    public async Task Filter_ByTotalSpent_ReturnsMatchingCustomers()
+    public async Task Filter_ByTotalSpent_ReturnsMatchingCustomersAsync()
     {
         List<CustomerProjection>? customers =
             await GetODataValueAsync<List<CustomerProjection>>("/odata/Customers?$filter=TotalSpent gt 1500");
@@ -91,7 +91,7 @@ public sealed class CustomersODataTests : IClassFixture<WebShopODataFactory>
     }
 
     [Fact]
-    public async Task OrderBy_TotalSpentDesc_ReturnsSorted()
+    public async Task OrderBy_TotalSpentDesc_ReturnsSortedAsync()
     {
         List<CustomerProjection>? customers =
             await GetODataValueAsync<List<CustomerProjection>>("/odata/Customers?$orderby=TotalSpent desc");
@@ -107,13 +107,13 @@ public sealed class CustomersODataTests : IClassFixture<WebShopODataFactory>
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
         var content = await response.Content.ReadAsStringAsync();
-        using JsonDocument doc = JsonDocument.Parse(content);
+        using var doc = JsonDocument.Parse(content);
 
         if (doc.RootElement.TryGetProperty("value", out JsonElement value))
         {
-            return JsonSerializer.Deserialize<T>(value.GetRawText(), JsonOptions);
+            return JsonSerializer.Deserialize<T>(value.GetRawText(), _jsonOptions);
         }
 
-        return JsonSerializer.Deserialize<T>(content, JsonOptions);
+        return JsonSerializer.Deserialize<T>(content, _jsonOptions);
     }
 }

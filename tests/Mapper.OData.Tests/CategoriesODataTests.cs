@@ -10,7 +10,7 @@ namespace Mapper.WebShopODataSample;
 /// </summary>
 public sealed class CategoriesODataTests : IClassFixture<WebShopODataFactory>
 {
-    private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
+    private static readonly JsonSerializerOptions _jsonOptions = new() { PropertyNameCaseInsensitive = true };
 
     private readonly HttpClient _client;
 
@@ -20,7 +20,7 @@ public sealed class CategoriesODataTests : IClassFixture<WebShopODataFactory>
     }
 
     [Fact]
-    public async Task Get_ReturnsAllCategories()
+    public async Task Get_ReturnsAllCategoriesAsync()
     {
         List<CategoryProjection>? categories = await GetODataValueAsync<List<CategoryProjection>>("/odata/Categories");
 
@@ -29,7 +29,7 @@ public sealed class CategoriesODataTests : IClassFixture<WebShopODataFactory>
     }
 
     [Fact]
-    public async Task Get_ComputesProductCount()
+    public async Task Get_ComputesProductCountAsync()
     {
         List<CategoryProjection>? categories = await GetODataValueAsync<List<CategoryProjection>>("/odata/Categories");
 
@@ -43,7 +43,7 @@ public sealed class CategoriesODataTests : IClassFixture<WebShopODataFactory>
     }
 
     [Fact]
-    public async Task Filter_ByName_ReturnsMatchingCategory()
+    public async Task Filter_ByName_ReturnsMatchingCategoryAsync()
     {
         List<CategoryProjection>? categories =
             await GetODataValueAsync<List<CategoryProjection>>("/odata/Categories?$filter=Name eq 'Electronics'");
@@ -54,7 +54,7 @@ public sealed class CategoriesODataTests : IClassFixture<WebShopODataFactory>
     }
 
     [Fact]
-    public async Task Filter_ByProductCount_ReturnsMatchingCategories()
+    public async Task Filter_ByProductCount_ReturnsMatchingCategoriesAsync()
     {
         List<CategoryProjection>? categories =
             await GetODataValueAsync<List<CategoryProjection>>("/odata/Categories?$filter=ProductCount ge 3");
@@ -64,7 +64,7 @@ public sealed class CategoriesODataTests : IClassFixture<WebShopODataFactory>
     }
 
     [Fact]
-    public async Task OrderBy_ProductCount_ReturnsSorted()
+    public async Task OrderBy_ProductCount_ReturnsSortedAsync()
     {
         List<CategoryProjection>? categories =
             await GetODataValueAsync<List<CategoryProjection>>("/odata/Categories?$orderby=ProductCount desc");
@@ -79,13 +79,13 @@ public sealed class CategoriesODataTests : IClassFixture<WebShopODataFactory>
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
         var content = await response.Content.ReadAsStringAsync();
-        using JsonDocument doc = JsonDocument.Parse(content);
+        using var doc = JsonDocument.Parse(content);
 
         if (doc.RootElement.TryGetProperty("value", out JsonElement value))
         {
-            return JsonSerializer.Deserialize<T>(value.GetRawText(), JsonOptions);
+            return JsonSerializer.Deserialize<T>(value.GetRawText(), _jsonOptions);
         }
 
-        return JsonSerializer.Deserialize<T>(content, JsonOptions);
+        return JsonSerializer.Deserialize<T>(content, _jsonOptions);
     }
 }
