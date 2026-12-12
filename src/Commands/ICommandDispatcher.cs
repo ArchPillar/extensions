@@ -13,16 +13,29 @@ namespace ArchPillar.Extensions.Commands;
 /// <see cref="ValidateBatchAsync{TCommand}"/> ask whether a dispatch would be
 /// accepted: they run the same pipeline and the same validation, and stop
 /// before any handler handles the command.
+/// <para>
+/// A command is routed by its runtime type, so a command known only as an
+/// <see cref="IDispatchable"/> (a queued job, say) dispatches like any other.
+/// </para>
 /// </remarks>
 public interface ICommandDispatcher
 {
     /// <summary>
-    /// Dispatches a command that produces no payload.
+    /// Dispatches a command by its runtime type, whatever its result type.
     /// </summary>
     /// <param name="command">The command to dispatch.</param>
     /// <param name="cancellationToken">Cancellation propagated to middleware and the handler.</param>
-    /// <returns>The operation outcome.</returns>
-    public Task<OperationResult> SendAsync(ICommand command, CancellationToken cancellationToken = default);
+    /// <returns>
+    /// The operation outcome. For a command that produces a payload, the
+    /// object is the handler's <see cref="OperationResult{TValue}"/>.
+    /// </returns>
+    /// <remarks>
+    /// Use it for a command whose type is known only at runtime, or that
+    /// produces no payload. A command typed as <see cref="ICommand{TResult}"/>
+    /// at the call binds to <see cref="SendAsync{TResult}"/> instead, which
+    /// returns the payload typed.
+    /// </remarks>
+    public Task<OperationResult> SendAsync(IDispatchable command, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Dispatches a command that produces a payload of type
@@ -35,16 +48,27 @@ public interface ICommandDispatcher
     public Task<OperationResult<TResult>> SendAsync<TResult>(ICommand<TResult> command, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Dispatches a batch of no-result commands.
+    /// Dispatches a batch of commands of one type, by their runtime type,
+    /// whatever their result type.
     /// </summary>
-    /// <typeparam name="TCommand">The command type.</typeparam>
+    /// <typeparam name="TCommand">The list's element type.</typeparam>
     /// <param name="commands">The commands to dispatch.</param>
     /// <param name="cancellationToken">Cancellation propagated to middleware and the handler.</param>
     /// <returns>
     /// A single <see cref="OperationResult"/>: success when the batch
-    /// completed, otherwise the failure that aborted it.
+    /// completed, otherwise the failure that aborted it. For commands that
+    /// produce a payload, the success is the
+    /// <see cref="OperationResult{TValue}"/> of
+    /// <see cref="IReadOnlyList{T}"/> that
+    /// <see cref="SendBatchAsync{TCommand, TResult}"/> returns typed.
     /// </returns>
     /// <remarks>
+    /// <para>
+    /// A batch carries one command type: the type its items share at runtime,
+    /// so a list of <see cref="IDispatchable"/> (queued jobs, say) dispatches
+    /// like a typed one. Items of different types throw
+    /// <see cref="ArgumentException"/> at the call.
+    /// </para>
     /// <para>
     /// The batch always runs through the pipeline once as a single dispatch,
     /// so wrapping middleware (transactions, retry, telemetry, exception)
@@ -52,7 +76,10 @@ public interface ICommandDispatcher
     /// </para>
     /// <para>
     /// An empty batch has nothing to run: it returns <c>Ok</c> without
-    /// running your middlewares or any handler.
+    /// running your middlewares or any handler. With no items to take a type
+    /// from, it is looked up by <typeparamref name="TCommand"/>: an empty list
+    /// of <see cref="IDispatchable"/> has no handler, so it returns the
+    /// <c>command_handler_missing</c> failure.
     /// </para>
     /// <para>
     /// When an <see cref="IBatchCommandHandler{TCommand}"/> is registered the
@@ -77,7 +104,7 @@ public interface ICommandDispatcher
     public Task<OperationResult> SendBatchAsync<TCommand>(
         IReadOnlyList<TCommand> commands,
         CancellationToken cancellationToken = default)
-        where TCommand : class, ICommand;
+        where TCommand : class, IDispatchable;
 
     /// <summary>
     /// Dispatches a batch of result-bearing commands.
@@ -92,6 +119,12 @@ public interface ICommandDispatcher
     /// aborted the batch.
     /// </returns>
     /// <remarks>
+    /// <para>
+    /// A batch carries one command type, as for
+    /// <see cref="SendBatchAsync{TCommand}"/>: the type its items share at
+    /// runtime. Items of different types throw <see cref="ArgumentException"/>
+    /// at the call.
+    /// </para>
     /// <para>
     /// The batch always runs through the pipeline once as a single dispatch,
     /// so wrapping middleware (transactions, retry, telemetry, exception)
@@ -147,7 +180,7 @@ public interface ICommandDispatcher
     /// Validates a batch without handling it, exactly as
     /// <c>SendBatchAsync</c> validates it.
     /// </summary>
-    /// <typeparam name="TCommand">The command type.</typeparam>
+    /// <typeparam name="TCommand">The list's element type.</typeparam>
     /// <param name="commands">The commands to validate.</param>
     /// <param name="cancellationToken">Cancellation propagated to middleware and the validators.</param>
     /// <returns>
@@ -159,8 +192,9 @@ public interface ICommandDispatcher
     /// With an <see cref="IBatchCommandHandler{TCommand}"/> registered, its
     /// <c>ValidateAsync</c> runs over the whole list; without one, every
     /// item's <c>ValidateAsync</c> runs, with errors keyed by index
-    /// (<c>[2].field</c>). An empty batch returns <c>Ok</c> without running
-    /// your middlewares.
+    /// (<c>[2].field</c>). The batch carries one command type, exactly as for
+    /// <see cref="SendBatchAsync{TCommand}"/>. An empty batch returns <c>Ok</c>
+    /// without running your middlewares.
     /// </remarks>
     public Task<OperationResult> ValidateBatchAsync<TCommand>(
         IReadOnlyList<TCommand> commands,

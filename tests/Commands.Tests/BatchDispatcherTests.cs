@@ -145,10 +145,11 @@ public class BatchDispatcherTests
         List<AddItem> callerList = [new("a"), new("b")];
 
         await dispatcher.SendBatchAsync(callerList);
+        callerList.Clear();
 
         Assert.NotNull(log.LastList);
         Assert.NotSame(callerList, log.LastList);
-        Assert.Equal(callerList, log.LastList);
+        Assert.Equal([new AddItem("a"), new AddItem("b")], log.LastList);
     }
 
     [Fact]
@@ -442,6 +443,99 @@ public class BatchDispatcherTests
 
         Assert.Equal(OperationStatus.Conflict, result.Status);
         Assert.Equal(1, result.Problem?.Extensions?["index"]);
+    }
+
+    [Fact]
+    public async Task SendBatchAsync_DispatchableList_DispatchesByTheItemsRuntimeTypeAsync()
+    {
+        var log = new OrderLog();
+        using IHost host = BuildOrderHost(log);
+        IReadOnlyList<IDispatchable> jobs = [new PlaceOrder("c0"), new PlaceOrder("c1")];
+
+        OperationResult result = await host.Services.DispatchAsync(dispatcher => dispatcher.SendBatchAsync(jobs));
+
+        Assert.Equal(OperationStatus.Created, result.Status);
+        Assert.Equal(["c0", "c1"], log.Handled.Select(order => order.CustomerId));
+    }
+
+    [Fact]
+    public async Task SendBatchAsync_ResultBearingDispatchableList_ReturnsTheTypedListAsync()
+    {
+        using IHost host = CommandTestHost.Create(s => s.AddCommandHandler<Square, int, SquareHandler>());
+        IReadOnlyList<IDispatchable> squares = [new Square(2), new Square(3)];
+
+        OperationResult result = await host.Services.DispatchAsync(dispatcher => dispatcher.SendBatchAsync(squares));
+
+        OperationResult<IReadOnlyList<int>> typed = Assert.IsType<OperationResult<IReadOnlyList<int>>>(result);
+        Assert.Equal([4, 9], typed.Value);
+    }
+
+    [Fact]
+    public async Task SendBatchAsync_DispatchableListWithBatchHandler_GivesTheHandlerTypedCommandsAsync()
+    {
+        var log = new BatchInvocationLog();
+        using IHost host = CommandTestHost.Create(s =>
+        {
+            s.AddSingleton(log);
+            s.AddCommandHandler<AddItem, AddItemHandler>();
+            s.AddBatchCommandHandler<AddItem, TrackingBatchHandler>();
+        });
+        IReadOnlyList<IDispatchable> items = [new AddItem("a"), new AddItem("b")];
+
+        await host.Services.DispatchAsync(dispatcher => dispatcher.SendBatchAsync(items));
+
+        Assert.Equal([new AddItem("a"), new AddItem("b")], log.Received);
+    }
+
+    [Fact]
+    public void SendBatchAsync_MixedCommandTypes_ThrowsBeforeReturningATask()
+    {
+        using IHost host = BuildOrderHost(new OrderLog(), s => s.AddCommandHandler<AddItem, AddItemHandler>());
+        using IServiceScope scope = host.Services.CreateScope();
+        ICommandDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ICommandDispatcher>();
+        IReadOnlyList<IDispatchable> mixed = [new PlaceOrder("c0"), new AddItem("x")];
+
+        ArgumentException ex = Assert.Throws<ArgumentException>(() => { _ = dispatcher.SendBatchAsync(mixed); });
+
+        Assert.Equal("commands", ex.ParamName);
+        Assert.Contains(typeof(PlaceOrder).FullName!, ex.Message, StringComparison.Ordinal);
+        Assert.Contains(typeof(AddItem).FullName!, ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task SendBatchAsync_EmptyDispatchableList_ReturnsHandlerMissingAsync()
+    {
+        using IHost host = BuildOrderHost(new OrderLog());
+        IReadOnlyList<IDispatchable> none = [];
+
+        OperationResult result = await host.Services.DispatchAsync(dispatcher => dispatcher.SendBatchAsync(none));
+
+        Assert.Equal(OperationStatus.InternalServerError, result.Status);
+        Assert.Equal("command_handler_missing", result.Problem?.Type);
+    }
+
+    // Inheriting commands is discouraged; this pins that a batch is looked up by
+    // its items' type, not the list's declared element type.
+    [Fact]
+    public async Task SendBatchAsync_BaseTypedListOfDerivedCommands_LooksUpTheDerivedTypeAsync()
+    {
+        using IHost host = CommandTestHost.Create(s => s.AddCommandHandler<BaseNote, BaseNoteHandler>());
+        IReadOnlyList<BaseNote> notes = [new DerivedNote("a")];
+
+        OperationResult result = await host.Services.DispatchAsync(dispatcher => dispatcher.SendBatchAsync(notes));
+
+        Assert.Equal("command_handler_missing", result.Problem?.Type);
+        Assert.Contains(typeof(DerivedNote).FullName!, result.Problem?.Detail, StringComparison.Ordinal);
+    }
+
+    private record BaseNote(string Title) : ICommand;
+
+    private sealed record DerivedNote(string Title) : BaseNote(Title);
+
+    private sealed class BaseNoteHandler : ICommandHandler<BaseNote>
+    {
+        public Task<OperationResult> HandleAsync(BaseNote command, CancellationToken cancellationToken)
+            => Task.FromResult(OperationResult.NoContent());
     }
 
     [Fact]

@@ -209,6 +209,35 @@ public class CommandDispatcherTests
     }
 
     [Fact]
+    public async Task SendAsync_ResultBearingCommandAsDispatchable_ReturnsTheHandlersTypedResultAsync()
+    {
+        using IHost host = CommandTestHost.Create(services => services.AddCommandHandler<CreateOrder, Guid, TestCreateOrderHandler>());
+        IDispatchable command = new CreateOrder("cust-1", 3);
+
+        OperationResult result = await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(command));
+
+        OperationResult<Guid> typed = Assert.IsType<OperationResult<Guid>>(result);
+        Assert.Equal(OperationStatus.Created, typed.Status);
+        Assert.NotEqual(Guid.Empty, typed.Value);
+    }
+
+    [Fact]
+    public async Task SendAsync_ResultBearingCommandAsDispatchable_MiddlewareSeesTheTypedResultAsync()
+    {
+        var observer = new ResultObservingMiddleware();
+        using IHost host = CommandTestHost.Create(services =>
+        {
+            services.AddCommandHandler<CreateOrder, Guid, TestCreateOrderHandler>();
+            services.AddSingleton<IPipelineMiddleware<CommandContext>>(observer);
+        });
+        IDispatchable command = new CreateOrder("cust-1", 3);
+
+        await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(command));
+
+        Assert.IsType<OperationResult<Guid>>(observer.Seen);
+    }
+
+    [Fact]
     public void SendAsyncOfTResult_NullCommand_ThrowsBeforeReturningATask()
     {
         using IHost host = CommandTestHost.Create(_ => { });

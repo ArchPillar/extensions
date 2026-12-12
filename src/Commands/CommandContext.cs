@@ -66,7 +66,10 @@ public sealed class CommandContext : IPipelineContext
     /// </summary>
     public bool IsValidateOnly { get; internal init; }
 
-    /// <summary>The runtime type of the dispatched command (the element type when batch).</summary>
+    /// <summary>
+    /// The runtime type of the dispatched command; for a batch, the type its
+    /// items share (the list's element type when the batch is empty).
+    /// </summary>
     public Type CommandType { get; }
 
     /// <summary>

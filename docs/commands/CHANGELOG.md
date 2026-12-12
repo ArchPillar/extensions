@@ -9,6 +9,13 @@ shifts that the type signatures alone don't reveal.
 
 ### Added
 
+- **Dispatch by the command's runtime type.** `SendAsync(IDispatchable)`
+  dispatches any command, result-bearing or not, by its runtime type; for a
+  result-bearing command the result object is the handler's
+  `OperationResult<TResult>`. `SendBatchAsync<TCommand>` accepts any
+  `IDispatchable` element type, so a list of `IDispatchable` (queued jobs)
+  dispatches too. A command typed as `ICommand<TResult>` at the call still
+  binds to the typed overloads.
 - **Validate-only dispatch.** `ICommandDispatcher.ValidateAsync(IDispatchable)`
   and `ValidateBatchAsync<TCommand>(IReadOnlyList<TCommand>)` run the same
   pipeline and the same validation as `SendAsync` / `SendBatchAsync` and stop
@@ -23,10 +30,15 @@ shifts that the type signatures alone don't reveal.
   dispatch per scope), and `CommandActivityRecorder` (command activities,
   filtered by command type). Depends on `Microsoft.Extensions.Hosting`.
 - **`CommandActivitySource.CommandTypeTag`** (`"command.type"`), the tag
-  every dispatch's activity carries with the command's full type name.
+  every dispatch's activity carries with the full name of the command's
+  runtime type.
 
 ### Breaking changes
 
+- **`SendAsync(ICommand)` is now `SendAsync(IDispatchable)`, and
+  `SendBatchAsync<TCommand>` constrains `TCommand` to `class, IDispatchable`**
+  (it was `class, ICommand`). Calls compile unchanged; a custom
+  `ICommandDispatcher` implementation must change both.
 - **`ICommand<TResult>` is invariant** (it was `ICommand<out TResult>`).
   The variance let `SendAsync<object>(command)` or
   `SendBatchAsync<TCommand, object>(…)` compile for a command of a narrower
@@ -64,6 +76,16 @@ shifts that the type signatures alone don't reveal.
 
 ### Behaviour changes
 
+- **A batch is looked up by its items' runtime type**, which they must all
+  share (it was the list's element type). A batch mixing command types
+  throws `ArgumentException` at the call. An empty batch is still looked up
+  by the list's element type, so an empty list of `IDispatchable` fails as
+  `command_handler_missing`. A typed list whose items are a derived command
+  type is looked up by the derived type: without its own handler it fails
+  as `command_handler_missing` (it used to run the base type's handler).
+- **`SendBatchAsync(list)` of result-bearing commands compiles without type
+  arguments** and returns an untyped `OperationResult` (it was a compile
+  error); write `SendBatchAsync<TCommand, TResult>` for the typed list.
 - **Commands no longer uses `ConfigureAwait(false)`.** Under a
   `SynchronizationContext` (WPF, WinForms, MAUI, Blazor) middleware and
   handler code now continues on the context the dispatch started on, as

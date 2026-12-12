@@ -40,7 +40,7 @@ ICommandDispatcher ──► [ CommandActivityMiddleware ]         │
                        ICommandHandler<TCommand[, TResult]>
 ```
 
-A single shared pipeline means cross-cutting middlewares (transactions, logging, authorization) are written once and apply to every command. Per-command targeting, when needed, happens via `if (context.Command is CreateOrder)` checks inside the middleware. Only the dispatcher creates a `CommandContext`: its constructors are internal.
+A single shared pipeline means cross-cutting middlewares (transactions, logging, authorization) are written once and apply to every command. Per-command targeting, when needed, happens via `if (context.Command is CreateOrder)` checks inside the middleware. Only the dispatcher creates a `CommandContext`: its constructors are internal. Every dispatch is routed by the command's runtime type (`CommandContext.CommandType`), so a command held as an `IDispatchable` — a queued job — dispatches like any other.
 
 The three built-in middlewares always run first, in this order, whether your middlewares are registered before or after `AddCommands()`. Telemetry wraps everything; the exception middleware turns throws from everything inside it into results; dispatch validation ends a dispatch that cannot or need not run before any of your middlewares (a transaction, say) does work for it.
 
@@ -166,14 +166,14 @@ A known limit: a middleware that sets a wrong-typed success *outside* a transact
 - `OperationCanceledException` when the dispatch's token is cancelled → re-thrown. Any other `OperationCanceledException` — an `HttpClient` timeout inside a handler, a token the handler made — is not a cancellation of the dispatch: an unhandled exception, `OperationResult.Failed(ex)` (500).
 - Any other exception → `OperationResult.Failed(ex)` (status 500, `Exception` captured at the top level, `Problem.Detail = ex.Message`).
 
-Dispatch validation and the `Result` setter guarantee the dispatcher a result whose success has the command's result type. The typed `SendAsync<TResult>` and `SendBatchAsync<TCommand, TResult>` return it through `WithResult<T>()`: a typed success as is, any failure lifted into the caller's result type.
+Dispatch validation and the `Result` setter guarantee the dispatcher a result whose success has the command's result type. The typed `SendAsync<TResult>` and `SendBatchAsync<TCommand, TResult>` return it through `WithResult<T>()`: a typed success as is, any failure lifted into the caller's result type. `SendAsync(IDispatchable)` and `SendBatchAsync<TCommand>` return it untyped, as it is.
 
 ## Registrations and the registry
 
 Each `AddCommandHandler<TCommand[, TResult], THandler>` adds:
 
 - The typed `ICommandHandler<TCommand[, TResult]>` service registration, with the lifetime you choose.
-- A singleton `CommandRegistration` (`CommandHandlerRegistration<TCommand[, TResult]>`): the command type's adapter. It resolves the handler and the optional batch handler, casts the untyped command or list back to `TCommand`, composes item-by-item batch results, and knows the result type a success must have. All generic types are closed at registration, so dispatch uses no reflection and stays AOT/trim-safe.
+- A singleton `CommandRegistration` (`CommandHandlerRegistration<TCommand[, TResult]>`): the command type's adapter. It resolves the handler and the optional batch handler, casts the untyped command to `TCommand` and hands a batch handler a typed read-only view of the untyped list (`TypedBatch<TCommand>`, which casts each item), composes item-by-item batch results, and knows the result type a success must have. All generic types are closed at registration, so dispatch uses no reflection and stays AOT/trim-safe.
 
 `AddBatchCommandHandler<TCommand[, TResult], THandler>` adds the typed batch handler service and a `BatchHandlerRegistration(CommandType, CommandHandlerType)` record. The batch handler is resolved through the command's `CommandRegistration`; the record exists so the missing-handler message and startup validation can name the command handler a batch-only registration still needs.
 
@@ -183,9 +183,11 @@ Each `AddCommandHandler<TCommand[, TResult], THandler>` adds:
 
 ## Batch dispatch
 
-`SendBatchAsync<TCommand[, TResult]>(commands)` returns a single `OperationResult` (or `OperationResult<IReadOnlyList<TResult>>` for the result-bearing form). Either the whole batch ran and succeeded, or it produced a single failure that aborted it. `TCommand` is constrained to `class`.
+`SendBatchAsync<TCommand[, TResult]>(commands)` returns a single `OperationResult` (or `OperationResult<IReadOnlyList<TResult>>` for the result-bearing form). Either the whole batch ran and succeeded, or it produced a single failure that aborted it. `TCommand` is constrained to `class`; the one-arity form takes any `IDispatchable`, so a list of queued jobs dispatches, and a result-bearing batch comes back untyped (the object is still `OperationResult<IReadOnlyList<TResult>>`).
 
-The dispatcher copies the caller's list once into a `TCommand[]` (a `null` item throws `ArgumentNullException` naming its index), so the list cannot change under an async dispatch; the array is what the registration casts back to `IReadOnlyList<TCommand>`. Every non-empty batch runs through `Pipeline<CommandContext>` exactly once, with a `CommandContext` carrying the whole array (`BatchCommands` populated, `Command` `null`). Wrapping middleware (transactions, retry, telemetry, exception) sees one outer pass covering the whole group; one transaction commits or rolls back the entire batch, one activity records `command.batch.size`, the exception middleware catches any throw from across it.
+A batch carries one command type: the runtime type its items share. The dispatcher checks it at the call, after the copy, and throws `ArgumentException` (`ParamName` `commands`) naming the first item of another type and the first item's type. An empty batch has no items to take a type from, so it is looked up by `TCommand`: an empty list typed `IDispatchable` fails as `command_handler_missing`. A typed list of a derived command type is looked up by the derived type, and fails the same way without its own handler: commands are not meant to be inherited.
+
+The dispatcher copies the caller's list once into a `TCommand[]` (a `null` item throws `ArgumentNullException` naming its index), so the list cannot change under an async dispatch. Every non-empty batch runs through `Pipeline<CommandContext>` exactly once, with a `CommandContext` carrying the whole array (`BatchCommands` populated, `Command` `null`). Wrapping middleware (transactions, retry, telemetry, exception) sees one outer pass covering the whole group; one transaction commits or rolls back the entire batch, one activity records `command.batch.size`, the exception middleware catches any throw from across it.
 
 Inside the router, two paths are chosen by registration:
 
@@ -239,7 +241,7 @@ Calling Pipelines' `AddPipeline<CommandContext, …>()` after `AddCommands()` re
 
 ## Telemetry
 
-`CommandActivitySource.Name = "ArchPillar.Extensions.Commands"`. Activities are started by `CommandActivityMiddleware` on the Commands-owned `ActivitySource` so subscribers can opt in to command dispatches without also receiving every other pipeline's activities. The activity always carries `command.type` (the command's full type name; the tag name is the public constant `CommandActivitySource.CommandTypeTag`) and, in batch dispatches, `command.batch.size`; a validate-only dispatch adds `command.validate_only` = `true` (the span name is the same). Failures are recorded back onto the activity: when the inner `ExceptionMiddleware` absorbs a throw, dispatch validation ends the dispatch, or the router writes a failure result, the activity middleware reads `context.Result` after the inner chain returns and marks the activity as `Error` with the failure detail (plus a `command.status` tag). A command dispatched from inside a handler gets its own activity, a child of the outer one. When no listener is attached the middleware is a zero-allocation pass-through.
+`CommandActivitySource.Name = "ArchPillar.Extensions.Commands"`. Activities are started by `CommandActivityMiddleware` on the Commands-owned `ActivitySource` so subscribers can opt in to command dispatches without also receiving every other pipeline's activities. The activity is named after the command's runtime type and always carries `command.type` (its full name; the tag name is the public constant `CommandActivitySource.CommandTypeTag`) and, in batch dispatches, `command.batch.size`; a validate-only dispatch adds `command.validate_only` = `true` (the span name is the same). Failures are recorded back onto the activity: when the inner `ExceptionMiddleware` absorbs a throw, dispatch validation ends the dispatch, or the router writes a failure result, the activity middleware reads `context.Result` after the inner chain returns and marks the activity as `Error` with the failure detail (plus a `command.status` tag). A command dispatched from inside a handler gets its own activity, a child of the outer one. When no listener is attached the middleware is a zero-allocation pass-through.
 
 ## Testing
 
@@ -274,3 +276,4 @@ The library's own tests use the package, so it is exercised on every build.
 - **No request/query types.** This library is command-only by design; introducing query types would push it toward a generic request dispatcher with a much broader surface — an explicit non-goal.
 - **No streams or generators.** Commands are unary. Streaming belongs in domain-specific code.
 - **No `Send` overload that ignores the result.** Every dispatch produces an outcome; ignoring it is the caller's choice.
+- **No command inheritance.** A command is looked up by its exact runtime type: a type derived from a command is a different command, with no handler unless it registers one. A future analyzer recommends sealed command types.

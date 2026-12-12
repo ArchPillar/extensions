@@ -37,6 +37,19 @@ public class CommandActivityTests
     }
 
     [Fact]
+    public async Task SendBatchAsync_DispatchableList_NamesTheSpanAfterTheItemsTypeAsync()
+    {
+        using var recorder = new CommandActivityRecorder();
+        using IHost host = CommandTestHost.Create(services => services.AddCommandHandler<TelemetryProbe, TelemetryProbeHandler>());
+        IReadOnlyList<IDispatchable> probes = [new TelemetryProbe(), new TelemetryProbe()];
+
+        await host.Services.DispatchAsync(dispatcher => dispatcher.SendBatchAsync(probes));
+
+        Activity activity = Assert.Single(recorder.For<TelemetryProbe>());
+        Assert.Equal("Commands.TelemetryProbe", activity.DisplayName);
+    }
+
+    [Fact]
     public async Task Dispatch_NoListener_IsPassThroughAsync()
     {
         using IHost host = CommandTestHost.Create(services => services.AddCommandHandler<TelemetryProbe, TelemetryProbeHandler>());

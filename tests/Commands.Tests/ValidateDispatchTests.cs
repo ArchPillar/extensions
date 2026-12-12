@@ -163,6 +163,34 @@ public class ValidateDispatchTests
     }
 
     [Fact]
+    public async Task ValidateBatchAsync_DispatchableList_ValidatesByTheItemsRuntimeTypeAsync()
+    {
+        var log = new DispatchLog();
+        using IHost host = BuildHost(log);
+        IReadOnlyList<IDispatchable> jobs = [new Reserve(""), new Reserve("b")];
+
+        OperationResult result = await host.Services.DispatchAsync(dispatcher => dispatcher.ValidateBatchAsync(jobs));
+
+        Assert.Equal(OperationStatus.BadRequest, result.Status);
+        Assert.NotNull(result.Problem?.Errors);
+        Assert.Contains("[0].command.Name", result.Problem.Errors);
+        Assert.Equal(0, log.Handled);
+    }
+
+    [Fact]
+    public void ValidateBatchAsync_MixedCommandTypes_ThrowsBeforeReturningATask()
+    {
+        using IHost host = BuildHost(new DispatchLog());
+        using IServiceScope scope = host.Services.CreateScope();
+        ICommandDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ICommandDispatcher>();
+        IReadOnlyList<IDispatchable> mixed = [new Reserve("a"), new Rename("b")];
+
+        ArgumentException ex = Assert.Throws<ArgumentException>(() => { _ = dispatcher.ValidateBatchAsync(mixed); });
+
+        Assert.Equal("commands", ex.ParamName);
+    }
+
+    [Fact]
     public async Task ValidateBatchAsync_Empty_ReturnsPlainOkWithoutRunningMiddlewaresAsync()
     {
         var log = new DispatchLog();

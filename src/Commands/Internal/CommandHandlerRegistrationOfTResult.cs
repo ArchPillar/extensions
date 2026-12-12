@@ -42,7 +42,7 @@ internal sealed class CommandHandlerRegistration<TCommand, TResult>() : CommandR
         CancellationToken cancellationToken)
     {
         return ((IBatchCommandHandler<TCommand, TResult>)batchHandler).ValidateAsync(
-            (IReadOnlyList<TCommand>)commands,
+            new TypedBatch<TCommand>(commands),
             validation,
             cancellationToken);
     }
@@ -53,7 +53,7 @@ internal sealed class CommandHandlerRegistration<TCommand, TResult>() : CommandR
         CancellationToken cancellationToken)
     {
         return await ((IBatchCommandHandler<TCommand, TResult>)batchHandler).HandleBatchAsync(
-            (IReadOnlyList<TCommand>)commands,
+            new TypedBatch<TCommand>(commands),
             cancellationToken);
     }
 

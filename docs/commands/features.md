@@ -35,7 +35,32 @@ public sealed class OrdersService(ICommandDispatcher dispatcher)
 `ICommand` is for commands with no payload to return; `ICommand<TResult>` for the
 ones that produce a value (a new identifier, a projection of the written entity).
 Internally both extend the `IDispatchable` marker, which is plumbing — you
-never implement `IDispatchable` directly.
+never implement `IDispatchable` directly, but any command can be held as one.
+
+### Dispatching a command known only at runtime
+
+A job runner or a queue consumer holds commands it deserialized without knowing
+their types at compile time. `SendAsync(IDispatchable)` dispatches any command by
+its runtime type: the same handler, validation and pipeline as a typed call.
+
+```csharp
+public sealed class JobRunner(ICommandDispatcher dispatcher)
+{
+    public async Task<bool> RunAsync(IDispatchable job, CancellationToken cancellationToken)
+    {
+        OperationResult result = await dispatcher.SendAsync(job, cancellationToken);
+        return result.IsSuccess;
+    }
+}
+```
+
+The result is untyped; for a command that produces a value it is still the
+handler's `OperationResult<TResult>`. When the type is known at the call,
+`SendAsync<TResult>` returns the value typed. A command is looked up by its
+exact runtime type, so a record derived from `CreateOrder` is a different
+command: without its own handler it fails as
+[`command_handler_missing`](#when-the-dispatch-itself-is-broken). Seal your
+command types.
 
 > Reads do not belong here. This is a write-only dispatcher: queries, list
 > endpoints, and search stay out of the pipeline where they are cheap. See
@@ -356,8 +381,15 @@ records `command.batch.size` once. `SendBatchAsync` copies your list before the
 dispatch starts, so changing the list afterwards cannot affect it; a `null` item
 throws `ArgumentNullException`.
 
+A batch carries one command type: the type its items share at runtime. A list of
+`IDispatchable` (queued jobs, say) dispatches like a typed list, with an untyped
+result as for [`SendAsync(IDispatchable)`](#dispatching-a-command-known-only-at-runtime).
+Items of different types throw `ArgumentException` at the call.
+
 An empty batch has nothing to run: it returns `Ok` (with an empty list for the
-result-bearing form) without running your middlewares or any handler.
+result-bearing form) without running your middlewares or any handler. With no
+items to take a type from, it is looked up by the list's element type, so an
+empty list of `IDispatchable` fails as `command_handler_missing`.
 
 There are two ways the router processes a batch, chosen by registration.
 
@@ -448,7 +480,8 @@ for every dispatch on the Commands-owned `ActivitySource`
 (`CommandActivitySource.Name == "ArchPillar.Extensions.Commands"`). Because the
 source is owned by this library, subscribers can opt into command dispatches
 without also receiving every other pipeline's activities. Each activity is named
-`Commands.<CommandTypeName>` and carries a `command.type` tag (plus
+after the command's runtime type, `Commands.<CommandTypeName>`, and carries a
+`command.type` tag with its full name (plus
 `command.batch.size` for batches, and `command.validate_only` = `true` for a
 [validate-only dispatch](#validate-without-handling)). When the dispatch fails — the inner
 `ExceptionMiddleware` absorbs a throw, the dispatch is

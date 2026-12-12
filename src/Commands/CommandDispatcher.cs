@@ -13,7 +13,7 @@ internal sealed class CommandDispatcher : ICommandDispatcher
         _pipeline = pipeline;
     }
 
-    public Task<OperationResult> SendAsync(ICommand command, CancellationToken cancellationToken = default)
+    public Task<OperationResult> SendAsync(IDispatchable command, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(command);
 
@@ -32,11 +32,11 @@ internal sealed class CommandDispatcher : ICommandDispatcher
     public Task<OperationResult> SendBatchAsync<TCommand>(
         IReadOnlyList<TCommand> commands,
         CancellationToken cancellationToken = default)
-        where TCommand : class, ICommand
+        where TCommand : class, IDispatchable
     {
         ArgumentNullException.ThrowIfNull(commands);
 
-        return RunAsync(new CommandContext(CopyBatch(commands), typeof(TCommand)), cancellationToken);
+        return RunAsync(CreateBatchContext(commands, isValidateOnly: false), cancellationToken);
     }
 
     public Task<OperationResult<IReadOnlyList<TResult>>> SendBatchAsync<TCommand, TResult>(
@@ -46,7 +46,7 @@ internal sealed class CommandDispatcher : ICommandDispatcher
     {
         ArgumentNullException.ThrowIfNull(commands);
 
-        return RunAsync<IReadOnlyList<TResult>>(new CommandContext(CopyBatch(commands), typeof(TCommand)), cancellationToken);
+        return RunAsync<IReadOnlyList<TResult>>(CreateBatchContext(commands, isValidateOnly: false), cancellationToken);
     }
 
     public Task<OperationResult> ValidateAsync(IDispatchable command, CancellationToken cancellationToken = default)
@@ -63,7 +63,7 @@ internal sealed class CommandDispatcher : ICommandDispatcher
     {
         ArgumentNullException.ThrowIfNull(commands);
 
-        return RunAsync(new CommandContext(CopyBatch(commands), typeof(TCommand)) { IsValidateOnly = true }, cancellationToken);
+        return RunAsync(CreateBatchContext(commands, isValidateOnly: true), cancellationToken);
     }
 
     // Every dispatch ends with a result (DispatchValidationMiddleware fills in
@@ -83,9 +83,15 @@ internal sealed class CommandDispatcher : ICommandDispatcher
         return result.WithResult<TResult>();
     }
 
+    private static CommandContext CreateBatchContext<TCommand>(IReadOnlyList<TCommand> commands, bool isValidateOnly)
+        where TCommand : class, IDispatchable
+    {
+        TCommand[] batch = CopyBatch(commands);
+        return new CommandContext(batch, BatchCommandType(batch)) { IsValidateOnly = isValidateOnly };
+    }
+
     // The one copy of the caller's list: the dispatch runs async, so the
-    // caller's list must not be able to change under it. The array is also
-    // what the registration casts back to IReadOnlyList<TCommand>.
+    // caller's list must not be able to change under it.
     private static TCommand[] CopyBatch<TCommand>(IReadOnlyList<TCommand> commands)
         where TCommand : class
     {
@@ -96,5 +102,30 @@ internal sealed class CommandDispatcher : ICommandDispatcher
         }
 
         return copy;
+    }
+
+    // A batch is looked up by its items' runtime type, which they all share;
+    // an empty batch has no items, so it is looked up by TCommand.
+    private static Type BatchCommandType<TCommand>(TCommand[] commands)
+        where TCommand : class
+    {
+        if (commands.Length == 0)
+        {
+            return typeof(TCommand);
+        }
+
+        Type commandType = commands[0].GetType();
+        for (var i = 1; i < commands.Length; i++)
+        {
+            Type itemType = commands[i].GetType();
+            if (itemType != commandType)
+            {
+                throw new ArgumentException(
+                    $"A batch carries one command type: the command at index {i} is {itemType.FullName}, the first is {commandType.FullName}.",
+                    nameof(commands));
+            }
+        }
+
+        return commandType;
     }
 }
