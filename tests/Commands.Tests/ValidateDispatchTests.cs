@@ -204,6 +204,16 @@ public class ValidateDispatchTests
     }
 
     [Fact]
+    public async Task ValidateBatchAsync_EmptyBatchWithoutHandler_ReturnsOkAsync()
+    {
+        using IHost host = CommandTestHost.Create(_ => { });
+
+        OperationResult result = await host.Services.DispatchAsync(dispatcher => dispatcher.ValidateBatchAsync(Array.Empty<Reserve>()));
+
+        Assert.Equal(OperationStatus.Ok, result.Status);
+    }
+
+    [Fact]
     public async Task ValidateBatchAsync_NullList_ThrowsAsync()
     {
         using IHost host = BuildHost(new DispatchLog());

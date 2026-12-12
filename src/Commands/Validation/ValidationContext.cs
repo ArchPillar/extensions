@@ -22,10 +22,10 @@ public sealed class ValidationContext : IValidationContext
     public void AddError(string? field, OperationError error)
     {
         ArgumentNullException.ThrowIfNull(error);
-        if ((int)error.Status < 400)
+        if (!error.Status.IsClientError() && !error.Status.IsServerError())
         {
             throw new ArgumentException(
-                $"{error.Status} is not a failure status: a validation error needs a status of 400 or above.",
+                $"{error.Status} is not an error status: a validation error needs a client or server error status (400 to 599).",
                 nameof(error));
         }
 

@@ -9,6 +9,8 @@ shifts that the type signatures alone don't reveal.
 
 ### Added
 
+- **`CommandHandlerBase<TCommand>.NotModified()`** returns a successful
+  `NotModified` result: the command changed nothing.
 - **Dispatch by the command's runtime type.** `SendAsync(IDispatchable)`
   dispatches any command, result-bearing or not, by its runtime type; for a
   result-bearing command the result object is the handler's
@@ -78,11 +80,10 @@ shifts that the type signatures alone don't reveal.
 
 - **A batch is looked up by its items' runtime type**, which they must all
   share (it was the list's element type). A batch mixing command types
-  throws `ArgumentException` at the call. An empty batch is still looked up
-  by the list's element type, so an empty list of `IDispatchable` fails as
-  `command_handler_missing`. A typed list whose items are a derived command
-  type is looked up by the derived type: without its own handler it fails
-  as `command_handler_missing` (it used to run the base type's handler).
+  throws `ArgumentException` at the call. A typed list whose items are a
+  derived command type is looked up by the derived type: without its own
+  handler it fails as `command_handler_missing` (it used to run the base
+  type's handler).
 - **`SendBatchAsync(list)` of result-bearing commands compiles without type
   arguments** and returns an untyped `OperationResult` (it was a compile
   error); write `SendBatchAsync<TCommand, TResult>` for the typed list.
@@ -114,9 +115,9 @@ shifts that the type signatures alone don't reveal.
   them all; errors without a field are listed under the key `""` (only the
   top one used to be promoted and the rest dropped). A `401`/`403` failure
   carries the access error alone (field errors used to be listed with it).
-- **A validation error with a status below 400 throws** `ArgumentException`
-  from `ValidationContext.AddError` (and so from `Require`); it used to be
-  reported as a `400`.
+- **A validation error whose status is not a client or server error
+  (400–599) throws** `ArgumentException` from `ValidationContext.AddError`
+  (and so from `Require`); it used to be reported as a `400`.
 - **A missing handler is a `command_handler_missing` failure.** A new
   built-in dispatch validation middleware, after telemetry and the
   exception middleware, finds the command's registration before your
@@ -140,12 +141,20 @@ shifts that the type signatures alone don't reveal.
   others blamed a middleware.
 - **An `OperationException` carrying a success is an unhandled
   exception** (a 500), instead of being returned as the result.
-- **An empty batch returns `Ok`**, or `Ok` with an empty list, without
-  running your middlewares or any handler (previously `NoContent` for the
-  no-result form). A batch whose command has no handler fails even
-  when empty. The dispatch still runs the built-in middlewares, so
-  an empty batch now records a span (it used to return before the
-  pipeline).
+- **An empty batch returns `NotModified`** (it was `NoContent`), with an
+  empty list for `SendBatchAsync<TCommand, TResult>`, and `ValidateBatchAsync`
+  answers a plain `Ok`. The dispatcher returns before looking up a handler,
+  so an empty batch needs none (an empty list of `IDispatchable` included),
+  and, as before, runs no middleware and records no span. The untyped
+  `SendBatchAsync` of an empty result-bearing batch returns a plain
+  `NotModified`: `WithResult` or a cast to the typed list throws, so use
+  `SendBatchAsync<TCommand, TResult>` for a typed answer.
+- **`NotModified` and every other 3xx status are successes** (Primitives:
+  `OperationResult.IsSuccess` now covers 200–399). A handler returning
+  `NotModified` leaves the span status unset and lets a transaction
+  middleware commit; a middleware that sets a plain 3xx result on a
+  result-bearing dispatch now fails the result type check, like any other
+  success of the wrong type.
 - **An item-by-item batch validates every item before handling any.**
   Without a batch handler, each item's errors are collected on
   `context.Validation` keyed by the item's index (`[2].field`, or `[2]`

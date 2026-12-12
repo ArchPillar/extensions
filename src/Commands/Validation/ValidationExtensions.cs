@@ -312,7 +312,7 @@ public static class ValidationExtensions
     /// <paramref name="detail"/> when <paramref name="condition"/> is <c>false</c>.
     /// </summary>
     /// <remarks>
-    /// <paramref name="status"/> is a failure status (400 or above); recording
+    /// <paramref name="status"/> is a client or server error status (400 to 599); recording
     /// any other status throws <see cref="ArgumentException"/>.
     /// </remarks>
     public static IValidationContext Require(

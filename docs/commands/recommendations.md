@@ -277,8 +277,9 @@ handler stop or reload after a nested failure.
 The trade-off: a transaction is opened even when validation fails. In
 practice that cost is rounding error compared to the cost of a TOCTOU bug,
 and `OperationException` short-circuits cleanly so the rollback path stays
-fast. A dispatch that cannot run at all — no handler registered, or an empty
-batch — ends before your middlewares, so it never opens one.
+fast. A dispatch that cannot run at all — no handler registered — ends before
+your middlewares, so it never opens one, and an empty batch never enters the
+pipeline.
 
 The first check lets a [validate-only dispatch](./features.md#validate-without-handling)
 through without a transaction: it writes nothing, and its answer is a snapshot
@@ -390,8 +391,9 @@ Inside the router, two paths are chosen by what's registered:
   or `Ok` when they differ, and the result-bearing form carries every
   item's value in input order.
 
-An empty batch has nothing to run: it returns `Ok` (with an empty list
-for the result-bearing form) without running your middlewares.
+An empty batch changes nothing: it returns `NotModified` (with an empty
+list for the result-bearing form) without a handler lookup or your
+middlewares.
 
 For "small N" cases where you don't need batch atomicity, an explicit
 loop calling `SendAsync` in your endpoint is just as clear.

@@ -24,10 +24,10 @@ public static class ServiceCollectionExtensions
     /// registered before or after this call, so their exceptions become
     /// results and their work is part of the dispatch's span. Dispatch
     /// validation ends a dispatch before your middlewares run when the command
-    /// has no handler (a 500 with problem type <c>command_handler_missing</c>)
-    /// or the batch is empty (an <c>Ok</c> result, with an empty list for a
-    /// result-bearing command), and fails a dispatch that ends without a result
-    /// or with a success of the wrong type.
+    /// has no handler (a 500 with problem type <c>command_handler_missing</c>),
+    /// and fails a dispatch that ends without a result or with a success of the
+    /// wrong type. An empty batch never enters the pipeline: the dispatcher
+    /// returns <c>NotModified</c> for it.
     /// </remarks>
     /// <param name="services">The service collection.</param>
     /// <returns>The service collection, for chaining.</returns>

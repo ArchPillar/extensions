@@ -70,7 +70,7 @@ public sealed class CommandContext : IPipelineContext
 
     /// <summary>
     /// The runtime type of the dispatched command; for a batch, the type its
-    /// items share (the list's element type when the batch is empty).
+    /// items share.
     /// </summary>
     public Type CommandType { get; }
 

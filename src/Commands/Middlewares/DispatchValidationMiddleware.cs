@@ -1,14 +1,13 @@
 using ArchPillar.Extensions.Commands.Internal;
-using ArchPillar.Extensions.Operations;
 using ArchPillar.Extensions.Pipelines;
 
 namespace ArchPillar.Extensions.Commands.Middlewares;
 
 // Validates the dispatch itself, before any user middleware runs. On the way
-// in it ends a dispatch that cannot or need not run: a command with no
-// registration (the dispatcher looked it up) is a failure, an empty batch has
-// nothing to run (Ok, plain when the dispatch only validates). On the way out
-// it fails a dispatch that ended without a result.
+// in it ends a dispatch that cannot run: a command with no registration (the
+// dispatcher looked it up) is a failure. On the way out it fails a dispatch
+// that ended without a result. (An empty batch never gets here: the dispatcher
+// ends it.)
 internal sealed class DispatchValidationMiddleware(CommandRegistry registry) : IPipelineMiddleware<CommandContext>
 {
     public async Task InvokeAsync(
@@ -19,15 +18,9 @@ internal sealed class DispatchValidationMiddleware(CommandRegistry registry) : I
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(next);
 
-        if (context.Registration is not { } registration)
+        if (context.Registration is null)
         {
             context.Result = DispatchFailures.HandlerMissing(context.CommandType, registry.FindBatchHandler(context.CommandType));
-            return;
-        }
-
-        if (context.BatchCommands is { Count: 0 })
-        {
-            context.Result = context.IsValidateOnly ? OperationResult.Ok() : registration.ComposeBatchResult([]);
             return;
         }
 

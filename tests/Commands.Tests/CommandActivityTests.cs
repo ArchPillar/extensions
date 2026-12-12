@@ -113,6 +113,30 @@ public class CommandActivityTests
         Assert.Equal(ActivityStatusCode.Error, activity.Status);
     }
 
+    [Fact]
+    public async Task SendAsync_HandlerReturnsNotModified_LeavesTheSpanStatusUnsetAsync()
+    {
+        using var recorder = new CommandActivityRecorder();
+        using IHost host = CommandTestHost.Create(services => services.AddCommandHandler<UnchangedProbe, UnchangedProbeHandler>());
+
+        OperationResult result = await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new UnchangedProbe()));
+
+        Assert.Equal(OperationStatus.NotModified, result.Status);
+        Activity activity = Assert.Single(recorder.For<UnchangedProbe>());
+        Assert.Equal(ActivityStatusCode.Unset, activity.Status);
+    }
+
+    private sealed record UnchangedProbe : ICommand;
+
+    private sealed class UnchangedProbeHandler : CommandHandlerBase<UnchangedProbe>
+    {
+        public override Task ValidateAsync(UnchangedProbe command, IValidationContext context, CancellationToken cancellationToken)
+            => Task.CompletedTask;
+
+        public override Task<OperationResult> HandleAsync(UnchangedProbe command, CancellationToken cancellationToken)
+            => NotModified();
+    }
+
     private sealed record TelemetryProbe : ICommand;
 
     private sealed class TelemetryProbeHandler : CommandHandlerBase<TelemetryProbe>

@@ -26,11 +26,11 @@ public interface IValidationContext
     /// entity).
     /// </param>
     /// <param name="error">
-    /// The error to add. Its status is a failure status (400 or above).
+    /// The error to add. Its status is a client or server error status (400 to 599).
     /// </param>
     /// <exception cref="ArgumentException">
     /// Thrown by <see cref="ValidationContext"/> when the error's status is
-    /// below 400.
+    /// not from 400 through 599.
     /// </exception>
     public void AddError(string? field, OperationError error);
 }

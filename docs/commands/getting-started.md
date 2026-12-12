@@ -199,7 +199,7 @@ services.AddBatchCommandHandler<CreateOrder, Guid, CreateOrderBatchHandler>();
 
 Every batch dispatch runs through the pipeline as a **single dispatch** — wrapping middleware (transactions, retry, telemetry) covers the whole group, so a transaction middleware commits or rolls back the entire batch atomically.
 
-Inside the router, two paths are chosen by what's registered. With a batch handler, the router calls its `ValidateAsync` then `HandleBatchAsync`. Without one, the router runs the per-command `ICommandHandler<CreateOrder>` for each item: it validates every item first, with each item's errors keyed by its index (`[1].command.Customer`), and handles none if any item is invalid; then it handles each item, stopping at the first failure, which carries an `index` extension. Items already handled stay handled unless your wrapping middleware rolls them back. An empty batch returns `Ok` with an empty list.
+Inside the router, two paths are chosen by what's registered. With a batch handler, the router calls its `ValidateAsync` then `HandleBatchAsync`. Without one, the router runs the per-command `ICommandHandler<CreateOrder>` for each item: it validates every item first, with each item's errors keyed by its index (`[1].command.Customer`), and handles none if any item is invalid; then it handles each item, stopping at the first failure, which carries an `index` extension. Items already handled stay handled unless your wrapping middleware rolls them back. An empty batch returns `NotModified` with an empty list.
 
 ## 8. Observe with OpenTelemetry
 

@@ -103,7 +103,7 @@ needs — a `DbContext`, a repository, the current-user accessor.
 Implementing the interface directly works, but the optional
 `CommandHandlerBase<TCommand>` / `CommandHandlerBase<TCommand, TResult>` base
 classes remove the boilerplate. They ship status factories
-(`Ok`, `Created`, `Accepted`, `NoContent`, `NotFound`, `Conflict`,
+(`Ok`, `Created`, `Accepted`, `NoContent`, `NotModified`, `NotFound`, `Conflict`,
 `Unauthorized`, `Forbidden`, `BadRequest`) and assert helpers (`EnsureFound`,
 `Ensure`, `EnsureAuthorized`, `EnsureNoConflict`) in the spirit of ASP.NET Core's
 `ControllerBase`. They also leave `ValidateAsync` abstract, so the subclass is
@@ -238,7 +238,7 @@ OperationResult batchCheck = await dispatcher.ValidateBatchAsync(notes, cancella
 
 A batch validates the way `SendBatchAsync` does: through the batch handler's
 `ValidateAsync` when one is registered, otherwise every item's, with errors keyed
-by index. An empty batch is `Ok`.
+by index. An empty batch is valid: `Ok`, without a handler lookup.
 
 Your middlewares run too, so authentication, tenant resolution and locks are in
 place for the validators, and `context.IsValidateOnly` tells them the dispatch
@@ -386,10 +386,12 @@ A batch carries one command type: the type its items share at runtime. A list of
 result as for [`SendAsync(IDispatchable)`](#dispatching-a-command-known-only-at-runtime).
 Items of different types throw `ArgumentException` at the call.
 
-An empty batch has nothing to run: it returns `Ok` (with an empty list for the
-result-bearing form) without running your middlewares or any handler. With no
-items to take a type from, it is looked up by the list's element type, so an
-empty list of `IDispatchable` fails as `command_handler_missing`.
+An empty batch changes nothing: it returns `NotModified` (with an empty list for
+the result-bearing form) before any handler lookup, so it needs no handler, also
+for an empty list of `IDispatchable`. No middleware runs and no span is recorded.
+The untyped `SendBatchAsync` answers a plain `NotModified` even for a
+result-bearing command, since no handler ran; use `SendBatchAsync<TCommand,
+TResult>` when you want the typed empty list.
 
 There are two ways the router processes a batch, chosen by registration.
 

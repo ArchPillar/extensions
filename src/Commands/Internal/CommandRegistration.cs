@@ -49,8 +49,7 @@ internal abstract class CommandRegistration(Type commandType)
         IReadOnlyList<IDispatchable> commands,
         CancellationToken cancellationToken);
 
-    // The result of a batch whose items all succeeded; with no items, the
-    // result of an empty batch.
+    // The result of a batch whose items all succeeded.
     public abstract OperationResult ComposeBatchResult(IReadOnlyList<OperationResult> itemResults);
 
     public abstract Type ExpectedResultType(bool isBatch);
@@ -61,14 +60,10 @@ internal abstract class CommandRegistration(Type commandType)
         return result.IsFailure || ExpectedResultType(isBatch).IsInstanceOfType(result);
     }
 
-    // The status every item agrees on; Ok when they differ or there are none.
+    // The status every item agrees on; Ok when they differ. A batch has at
+    // least one item: the dispatcher ends an empty one.
     protected static OperationStatus SharedStatus(IReadOnlyList<OperationResult> itemResults)
     {
-        if (itemResults.Count == 0)
-        {
-            return OperationStatus.Ok;
-        }
-
         OperationStatus shared = itemResults[0].Status;
         for (var i = 1; i < itemResults.Count; i++)
         {

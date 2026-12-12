@@ -40,6 +40,12 @@ internal sealed class CommandDispatcher : ICommandDispatcher
     {
         ArgumentNullException.ThrowIfNull(commands);
 
+        // An empty batch changes nothing: it needs no handler and never enters the pipeline.
+        if (commands.Count == 0)
+        {
+            return Task.FromResult(OperationResult.NotModified());
+        }
+
         return RunAsync(CreateBatchContext(commands, isValidateOnly: false), cancellationToken);
     }
 
@@ -49,6 +55,12 @@ internal sealed class CommandDispatcher : ICommandDispatcher
         where TCommand : class, ICommand<TResult>
     {
         ArgumentNullException.ThrowIfNull(commands);
+
+        // An empty batch changes nothing: it needs no handler and never enters the pipeline.
+        if (commands.Count == 0)
+        {
+            return Task.FromResult<OperationResult<IReadOnlyList<TResult>>>(new() { Status = OperationStatus.NotModified, Value = [] });
+        }
 
         return RunAsync<IReadOnlyList<TResult>>(CreateBatchContext(commands, isValidateOnly: false), cancellationToken);
     }
@@ -67,12 +79,19 @@ internal sealed class CommandDispatcher : ICommandDispatcher
     {
         ArgumentNullException.ThrowIfNull(commands);
 
+        // An empty batch is valid: it needs no handler and never enters the pipeline.
+        if (commands.Count == 0)
+        {
+            return Task.FromResult(OperationResult.Ok());
+        }
+
         return RunAsync(CreateBatchContext(commands, isValidateOnly: true), cancellationToken);
     }
 
-    // Every dispatch ends with a result (DispatchValidationMiddleware fills in
-    // a missing one). The public methods check their arguments before calling
-    // these, so a bad argument throws at the call, not from the task.
+    // Every dispatch that reaches the pipeline ends with a result
+    // (DispatchValidationMiddleware fills in a missing one). The public methods
+    // check their arguments before calling these, so a bad argument throws at
+    // the call, not from the task.
     private async Task<OperationResult> RunAsync(CommandContext context, CancellationToken cancellationToken)
     {
         await _pipeline.ExecuteAsync(context, cancellationToken);
@@ -119,16 +138,11 @@ internal sealed class CommandDispatcher : ICommandDispatcher
         return copy;
     }
 
-    // A batch is looked up by its items' runtime type, which they all share;
-    // an empty batch has no items, so it is looked up by TCommand.
+    // A batch is looked up by its items' runtime type, which they all share.
+    // The public methods end an empty batch before it gets here.
     private static Type BatchCommandType<TCommand>(TCommand[] commands)
         where TCommand : class
     {
-        if (commands.Length == 0)
-        {
-            return typeof(TCommand);
-        }
-
         Type commandType = commands[0].GetType();
         for (var i = 1; i < commands.Length; i++)
         {

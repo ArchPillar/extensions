@@ -56,7 +56,6 @@ public class DispatchValidationMiddlewareTests
     {
         using IHost host = CommandTestHost.Create(services =>
         {
-            services.AddSingleton(new DispatchLog());
             services.AddBatchCommandHandler<AddItem, AddItemBatchHandler>();
         });
 
@@ -72,7 +71,6 @@ public class DispatchValidationMiddlewareTests
     {
         using IHost host = CommandTestHost.Create(services =>
         {
-            services.AddSingleton(new DispatchLog());
             services.AddBatchCommandHandler<AddItem, AddItemBatchHandler>();
         });
 
@@ -92,63 +90,6 @@ public class DispatchValidationMiddlewareTests
 
         Assert.Equal("command_handler_missing", result.Problem?.Type);
         Assert.Contains("ICommandHandler<CreateThing, Guid>", result.Problem?.Detail);
-    }
-
-    [Fact]
-    public async Task SendBatchAsync_EmptyBatchWithoutHandler_ReturnsHandlerMissingAsync()
-    {
-        using IHost host = CommandTestHost.Create(_ => { });
-
-        OperationResult result = await host.Services.DispatchAsync(dispatcher => dispatcher.SendBatchAsync<Unregistered>([]));
-
-        Assert.Equal(OperationStatus.InternalServerError, result.Status);
-        Assert.Equal("command_handler_missing", result.Problem?.Type);
-    }
-
-    [Fact]
-    public async Task SendBatchAsync_EmptyBatch_ReturnsOkWithoutUserMiddlewaresAsync()
-    {
-        using var recorder = new CommandActivityRecorder();
-        var log = new DispatchLog();
-        using IHost host = CommandTestHost.Create(services =>
-        {
-            services.AddSingleton(log);
-            services.AddPipelineMiddleware<CommandContext, CountingMiddleware>();
-            services.AddCommandHandler<Ping, PingHandler>();
-        });
-
-        OperationResult result = await host.Services.DispatchAsync(dispatcher => dispatcher.SendBatchAsync<Ping>([]));
-
-        Assert.Equal(OperationStatus.Ok, result.Status);
-        Assert.Equal(0, log.MiddlewareCalls);
-        Assert.Single(recorder.For<Ping>());
-    }
-
-    [Fact]
-    public async Task SendBatchAsyncOfTResult_EmptyBatch_ReturnsOkWithEmptyListAsync()
-    {
-        using IHost host = CommandTestHost.Create(services => services.AddCommandHandler<CreateThing, Guid, CreateThingHandler>());
-
-        OperationResult<IReadOnlyList<Guid>> result = await host.Services.DispatchAsync(dispatcher => dispatcher.SendBatchAsync<CreateThing, Guid>([]));
-
-        Assert.Equal(OperationStatus.Ok, result.Status);
-        Assert.Equal([], result.Value);
-    }
-
-    [Fact]
-    public async Task SendBatchAsync_EmptyBatchWithBatchHandler_DoesNotCallItAsync()
-    {
-        var log = new DispatchLog();
-        using IHost host = CommandTestHost.Create(services =>
-        {
-            services.AddSingleton(log);
-            services.AddCommandHandler<AddItem, AddItemHandler>();
-            services.AddBatchCommandHandler<AddItem, AddItemBatchHandler>();
-        });
-
-        await host.Services.DispatchAsync(dispatcher => dispatcher.SendBatchAsync<AddItem>([]));
-
-        Assert.Equal(0, log.BatchHandlerCalls);
     }
 
     [Fact]
@@ -350,28 +291,10 @@ public class DispatchValidationMiddlewareTests
 
     private sealed record AddItem(string Name) : ICommand;
 
-    private sealed class AddItemHandler : CommandHandlerBase<AddItem>
+    private sealed class AddItemBatchHandler : IBatchCommandHandler<AddItem>
     {
-        public override Task ValidateAsync(AddItem command, IValidationContext context, CancellationToken cancellationToken)
-            => Task.CompletedTask;
-
-        public override Task<OperationResult> HandleAsync(AddItem command, CancellationToken cancellationToken)
-            => NoContent();
-    }
-
-    private sealed class AddItemBatchHandler(DispatchLog log) : IBatchCommandHandler<AddItem>
-    {
-        public Task ValidateAsync(IReadOnlyList<AddItem> commands, IValidationContext validation, CancellationToken cancellationToken)
-        {
-            log.BatchHandlerCalls++;
-            return Task.CompletedTask;
-        }
-
         public Task<OperationResult> HandleBatchAsync(IReadOnlyList<AddItem> commands, CancellationToken cancellationToken)
-        {
-            log.BatchHandlerCalls++;
-            return Task.FromResult(OperationResult.NoContent());
-        }
+            => Task.FromResult(OperationResult.NoContent());
     }
 
     private sealed record CreateThing : ICommand<Guid>;
@@ -472,8 +395,6 @@ public class DispatchValidationMiddlewareTests
     private sealed class DispatchLog
     {
         public int MiddlewareCalls { get; set; }
-
-        public int BatchHandlerCalls { get; set; }
 
         public List<string> TransactionOutcomes { get; } = [];
     }

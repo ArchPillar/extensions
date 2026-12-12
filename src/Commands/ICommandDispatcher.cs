@@ -75,11 +75,13 @@ public interface ICommandDispatcher
     /// covers the whole group regardless of how the items are processed.
     /// </para>
     /// <para>
-    /// An empty batch has nothing to run: it returns <c>Ok</c> without
-    /// running your middlewares or any handler. With no items to take a type
-    /// from, it is looked up by <typeparamref name="TCommand"/>: an empty list
-    /// of <see cref="IDispatchable"/> has no handler, so it returns the
-    /// <c>command_handler_missing</c> failure.
+    /// An empty batch changes nothing: it returns
+    /// <see cref="OperationStatus.NotModified"/> without looking up a handler,
+    /// so it needs none, and without entering the pipeline: no middleware runs
+    /// and no span is recorded. The result is a plain <see cref="OperationResult"/>
+    /// even for a result-bearing command, so <c>WithResult</c> or a cast to
+    /// its typed list throws; use
+    /// <see cref="SendBatchAsync{TCommand, TResult}"/> for a typed answer.
     /// </para>
     /// <para>
     /// When an <see cref="IBatchCommandHandler{TCommand}"/> is registered the
@@ -131,8 +133,9 @@ public interface ICommandDispatcher
     /// covers the whole group regardless of how the items are processed.
     /// </para>
     /// <para>
-    /// An empty batch has nothing to run: it returns <c>Ok</c> with an empty
-    /// list, without running your middlewares or any handler.
+    /// An empty batch changes nothing: it returns
+    /// <see cref="OperationStatus.NotModified"/> with an empty list, without
+    /// looking up a handler or entering the pipeline (no middleware, no span).
     /// </para>
     /// <para>
     /// When an <see cref="IBatchCommandHandler{TCommand, TResult}"/> is
@@ -193,8 +196,8 @@ public interface ICommandDispatcher
     /// <c>ValidateAsync</c> runs over the whole list; without one, every
     /// item's <c>ValidateAsync</c> runs, with errors keyed by index
     /// (<c>[2].field</c>). The batch carries one command type, exactly as for
-    /// <see cref="SendBatchAsync{TCommand}"/>. An empty batch returns <c>Ok</c>
-    /// without running your middlewares.
+    /// <see cref="SendBatchAsync{TCommand}"/>. An empty batch is valid: it
+    /// returns <c>Ok</c> without looking up a handler or entering the pipeline.
     /// </remarks>
     public Task<OperationResult> ValidateBatchAsync<TCommand>(
         IReadOnlyList<TCommand> commands,

@@ -340,19 +340,122 @@ public class BatchDispatcherTests
     }
 
     [Fact]
-    public async Task SendBatchAsync_EmptyBatch_ReturnsOkAsync()
+    public async Task SendBatchAsync_EmptyBatch_ReturnsNotModifiedAsync()
     {
+        using IHost host = CommandTestHost.Create(s => s.AddCommandHandler<AddItem, AddItemHandler>());
+
+        OperationResult result = await host.Services.DispatchAsync(dispatcher => dispatcher.SendBatchAsync(Array.Empty<AddItem>()));
+
+        Assert.Equal(OperationStatus.NotModified, result.Status);
+    }
+
+    [Fact]
+    public async Task SendBatchAsync_EmptyBatchWithoutHandler_ReturnsNotModifiedAsync()
+    {
+        using IHost host = CommandTestHost.Create(_ => { });
+
+        OperationResult result = await host.Services.DispatchAsync(dispatcher => dispatcher.SendBatchAsync(Array.Empty<AddItem>()));
+
+        Assert.Equal(OperationStatus.NotModified, result.Status);
+    }
+
+    [Fact]
+    public async Task SendBatchAsyncOfTResult_EmptyBatch_ReturnsNotModifiedWithEmptyListAsync()
+    {
+        using IHost host = CommandTestHost.Create(s => s.AddCommandHandler<Square, int, SquareHandler>());
+
+        OperationResult<IReadOnlyList<int>> result = await host.Services.DispatchAsync(dispatcher => dispatcher.SendBatchAsync<Square, int>([]));
+
+        Assert.Equal(OperationStatus.NotModified, result.Status);
+        Assert.Equal([], result.Value);
+    }
+
+    [Fact]
+    public async Task SendBatchAsyncOfTResult_EmptyBatchWithoutHandler_ReturnsNotModifiedWithEmptyListAsync()
+    {
+        using IHost host = CommandTestHost.Create(_ => { });
+
+        OperationResult<IReadOnlyList<int>> result = await host.Services.DispatchAsync(dispatcher => dispatcher.SendBatchAsync<Square, int>([]));
+
+        Assert.Equal(OperationStatus.NotModified, result.Status);
+        Assert.Equal([], result.Value);
+    }
+
+    // The untyped overload has no result type to build an empty list of: use
+    // the typed overload for a typed answer.
+    [Fact]
+    public async Task SendBatchAsync_EmptyResultBearingBatchUntyped_ReturnsPlainNotModifiedAsync()
+    {
+        using IHost host = CommandTestHost.Create(s => s.AddCommandHandler<Square, int, SquareHandler>());
+
+        OperationResult result = await host.Services.DispatchAsync(dispatcher => dispatcher.SendBatchAsync(Array.Empty<Square>()));
+
+        Assert.IsType<OperationResult>(result);
+        Assert.Equal(OperationStatus.NotModified, result.Status);
+    }
+
+    [Fact]
+    public async Task SendBatchAsync_EmptyBatch_RunsNoMiddlewareAndRecordsNoSpanAsync()
+    {
+        using var recorder = new CommandActivityRecorder();
+        var middleware = new CountingMiddleware();
         using IHost host = CommandTestHost.Create(s =>
         {
             s.AddCommandHandler<AddItem, AddItemHandler>();
+            s.AddSingleton<IPipelineMiddleware<CommandContext>>(middleware);
         });
 
+        await host.Services.DispatchAsync(dispatcher => dispatcher.SendBatchAsync(Array.Empty<AddItem>()));
+
+        Assert.Equal(0, middleware.Invocations);
+        Assert.Empty(recorder.For<AddItem>());
+    }
+
+    [Fact]
+    public async Task SendBatchAsync_EmptyBatchWithBatchHandler_DoesNotCallItAsync()
+    {
+        var log = new BatchInvocationLog();
+        using IHost host = CommandTestHost.Create(s =>
+        {
+            s.AddSingleton(log);
+            s.AddCommandHandler<AddItem, AddItemHandler>();
+            s.AddBatchCommandHandler<AddItem, TrackingBatchHandler>();
+        });
+
+        await host.Services.DispatchAsync(dispatcher => dispatcher.SendBatchAsync(Array.Empty<AddItem>()));
+
+        Assert.Null(log.LastList);
+    }
+
+    [Fact]
+    public async Task SendBatchAsync_AllItemsNotModified_ReturnsNotModifiedAsync()
+    {
+        using IHost host = CommandTestHost.Create(s => s.AddCommandHandler<Touch, TouchHandler>());
+
+        OperationResult result = await host.Services.DispatchAsync(dispatcher => dispatcher.SendBatchAsync<Touch>([new("a"), new("b")]));
+
+        Assert.Equal(OperationStatus.NotModified, result.Status);
+    }
+
+    [Fact]
+    public void SendBatchAsync_NullList_ThrowsBeforeReturningATask()
+    {
+        using IHost host = CommandTestHost.Create(s => s.AddCommandHandler<AddItem, AddItemHandler>());
         using IServiceScope scope = host.Services.CreateScope();
         ICommandDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ICommandDispatcher>();
 
-        OperationResult result = await dispatcher.SendBatchAsync(Array.Empty<AddItem>());
+        Assert.Throws<ArgumentNullException>(() => { _ = dispatcher.SendBatchAsync<AddItem>(null!); });
+    }
 
-        Assert.Equal(OperationStatus.Ok, result.Status);
+    private sealed record Touch(string Name) : ICommand;
+
+    private sealed class TouchHandler : CommandHandlerBase<Touch>
+    {
+        public override Task ValidateAsync(Touch command, IValidationContext context, CancellationToken cancellationToken)
+            => Task.CompletedTask;
+
+        public override Task<OperationResult> HandleAsync(Touch command, CancellationToken cancellationToken)
+            => NotModified();
     }
 
     [Fact]
@@ -503,15 +606,14 @@ public class BatchDispatcherTests
     }
 
     [Fact]
-    public async Task SendBatchAsync_EmptyDispatchableList_ReturnsHandlerMissingAsync()
+    public async Task SendBatchAsync_EmptyDispatchableList_ReturnsNotModifiedAsync()
     {
         using IHost host = BuildOrderHost(new OrderLog());
         IReadOnlyList<IDispatchable> none = [];
 
         OperationResult result = await host.Services.DispatchAsync(dispatcher => dispatcher.SendBatchAsync(none));
 
-        Assert.Equal(OperationStatus.InternalServerError, result.Status);
-        Assert.Equal("command_handler_missing", result.Problem?.Type);
+        Assert.Equal(OperationStatus.NotModified, result.Status);
     }
 
     // Inheriting commands is discouraged; this pins that a batch is looked up by

@@ -8,8 +8,10 @@ public class ValidationContextTests
     [InlineData(OperationStatus.None)]
     [InlineData(OperationStatus.Ok)]
     [InlineData(OperationStatus.NoContent)]
+    [InlineData(OperationStatus.NotModified)]
     [InlineData((OperationStatus)399)]
-    public void AddError_StatusBelow400_Throws(OperationStatus status)
+    [InlineData((OperationStatus)600)]
+    public void AddError_NotAnErrorStatus_Throws(OperationStatus status)
     {
         var validation = new ValidationContext();
 
