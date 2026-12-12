@@ -139,4 +139,4 @@ The analyzer and generator are built against a modern Roslyn, so the **build** n
 9.0.3xx+** (any .NET 10 SDK). On an older SDK the package restores and the runtime works, but
 extraction and the `APL` diagnostics **silently do nothing** — no template, no warnings. If keys
 aren't extracted, check `dotnet --version` first. This is independent of the target framework
-(`net8.0` builds fine on a new SDK).
+(`net9.0` builds fine on a new SDK).
