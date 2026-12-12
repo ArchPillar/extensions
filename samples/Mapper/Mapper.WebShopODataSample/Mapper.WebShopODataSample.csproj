@@ -2,7 +2,6 @@
 
     <PropertyGroup>
         <!-- Override library defaults — this is an application, not a library -->
-        <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
         <GenerateDocumentationFile>false</GenerateDocumentationFile>
         <Nullable>enable</Nullable>
         <NoWarn>$(NoWarn);IDE0005</NoWarn>
@@ -13,10 +12,10 @@
     </ItemGroup>
 
     <ItemGroup>
-        <PackageReference Include="Microsoft.AspNetCore.OData" Version="9.5.0" />
-        <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="8.0.33" />
-        <PackageReference Include="Bogus" Version="35.6.5" />
-        <PackageReference Include="Spectre.Console" Version="0.57.2" />
+        <PackageReference Include="Microsoft.AspNetCore.OData" />
+        <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" />
+        <PackageReference Include="Bogus" />
+        <PackageReference Include="Spectre.Console" />
     </ItemGroup>
 
 </Project>

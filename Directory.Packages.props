@@ -38,6 +38,7 @@
         <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="10.0.14" />
         <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.14" />
         <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="10.0.14" />
+        <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.14" />
         <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.3" />
         <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="10.0.14" />
         <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.14" />
@@ -55,6 +56,7 @@
     <!-- Framework-agnostic                                                 -->
     <!-- ================================================================== -->
     <ItemGroup>
+        <PackageVersion Include="Microsoft.AspNetCore.OData" Version="9.5.0" />
         <PackageVersion Include="OpenIddict.AspNetCore" Version="7.8.0" />
         <PackageVersion Include="OpenIddict.EntityFrameworkCore" Version="7.8.0" />
         <PackageVersion Include="Bogus" Version="35.6.5" />

@@ -1,7 +1,9 @@
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Mapper.WebShopODataSample.Data;
 using Mapper.WebShopODataSample.Models;
 
@@ -19,16 +21,10 @@ public sealed class WebShopODataFactory : WebApplicationFactory<Program>
     {
         builder.ConfigureServices(services =>
         {
-            // Remove the real DbContext registration.
-            ServiceDescriptor? descriptor = services.SingleOrDefault(
-                d => d.ServiceType == typeof(DbContextOptions<WebShopDbContext>));
+            // DbContextOptions<T> is built from every registered IDbContextOptionsConfiguration<T>,
+            // so the app's SQLite configuration must go before the in-memory one is added.
+            services.RemoveAll<IDbContextOptionsConfiguration<WebShopDbContext>>();
 
-            if (descriptor is not null)
-            {
-                services.Remove(descriptor);
-            }
-
-            // Add in-memory database.
             services.AddDbContext<WebShopDbContext>(options =>
             {
                 options.UseInMemoryDatabase(_databaseName);
