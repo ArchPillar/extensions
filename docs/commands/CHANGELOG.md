@@ -203,6 +203,11 @@ shifts that the type signatures alone don't reveal.
 
 ### Telemetry
 
+- **The span name is built once per command type.** It used to be built on
+  every dispatch, even with no listener attached, so the documented
+  zero-allocation pass-through allocated the name (64–72 B per dispatch).
+  The dispatcher now finds the command's registration before the pipeline
+  runs, and the registration carries the name.
 - `CommandActivityMiddleware` now reads `context.Result` after the
   inner chain returns and marks the activity `Error` with the failure
   detail when it sees a failure result (plus a `command.status` tag).

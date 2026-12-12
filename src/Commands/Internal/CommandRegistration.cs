@@ -11,6 +11,14 @@ internal abstract class CommandRegistration(Type commandType)
 {
     public Type CommandType { get; } = commandType;
 
+    // The span name, built once per command type rather than per dispatch.
+    public string OperationName { get; } = OperationNameOf(commandType);
+
+    public static string OperationNameOf(Type commandType)
+    {
+        return "Commands." + commandType.Name;
+    }
+
     public abstract ICommandHandler ResolveHandler(IServiceProvider services);
 
     public abstract ICommandHandler? ResolveBatchHandler(IServiceProvider services);

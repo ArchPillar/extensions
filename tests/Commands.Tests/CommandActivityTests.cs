@@ -50,6 +50,35 @@ public class CommandActivityTests
     }
 
     [Fact]
+    public async Task SendAsync_TwoDispatches_ReuseTheSpanNameAsync()
+    {
+        using var recorder = new CommandActivityRecorder();
+        using IHost host = CommandTestHost.Create(services => services.AddCommandHandler<TelemetryProbe, TelemetryProbeHandler>());
+
+        await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new TelemetryProbe()));
+        await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new TelemetryProbe()));
+
+        IReadOnlyList<Activity> activities = recorder.For<TelemetryProbe>();
+        Assert.Equal(2, activities.Count);
+        Assert.Equal("Commands.TelemetryProbe", activities[0].OperationName);
+        Assert.Same(activities[0].OperationName, activities[1].OperationName);
+    }
+
+    [Fact]
+    public async Task SendAsync_MissingHandler_RecordsAnErrorSpanNamedAfterTheCommandAsync()
+    {
+        using var recorder = new CommandActivityRecorder();
+        using IHost host = CommandTestHost.Create(_ => { });
+
+        await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new TelemetryProbe()));
+
+        Activity activity = Assert.Single(recorder.For<TelemetryProbe>());
+        Assert.Equal("Commands.TelemetryProbe", activity.DisplayName);
+        Assert.Equal(ActivityStatusCode.Error, activity.Status);
+        Assert.Equal((int)OperationStatus.InternalServerError, activity.GetTagItem("command.status"));
+    }
+
+    [Fact]
     public async Task Dispatch_NoListener_IsPassThroughAsync()
     {
         using IHost host = CommandTestHost.Create(services => services.AddCommandHandler<TelemetryProbe, TelemetryProbeHandler>());

@@ -17,7 +17,7 @@ internal sealed class CommandRouter(IServiceProvider services) : IPipelineHandle
         ArgumentNullException.ThrowIfNull(context);
 
         CommandRegistration registration = context.Registration
-            ?? throw new UnreachableException("DispatchValidationMiddleware sets the registration before the router runs.");
+            ?? throw new UnreachableException("DispatchValidationMiddleware ends a dispatch that has no registration before the router runs.");
 
         context.Result = context.BatchCommands is { } commands
             ? await SendBatchAsync(registration, commands, context, cancellationToken)

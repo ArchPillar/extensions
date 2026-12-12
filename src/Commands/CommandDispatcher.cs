@@ -1,3 +1,4 @@
+using ArchPillar.Extensions.Commands.Internal;
 using ArchPillar.Extensions.Operations;
 using ArchPillar.Extensions.Pipelines;
 
@@ -6,18 +7,21 @@ namespace ArchPillar.Extensions.Commands;
 internal sealed class CommandDispatcher : ICommandDispatcher
 {
     private readonly Pipeline<CommandContext> _pipeline;
+    private readonly CommandRegistry _registry;
 
-    public CommandDispatcher(Pipeline<CommandContext> pipeline)
+    public CommandDispatcher(Pipeline<CommandContext> pipeline, CommandRegistry registry)
     {
         ArgumentNullException.ThrowIfNull(pipeline);
+        ArgumentNullException.ThrowIfNull(registry);
         _pipeline = pipeline;
+        _registry = registry;
     }
 
     public Task<OperationResult> SendAsync(IDispatchable command, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(command);
 
-        return RunAsync(new CommandContext(command), cancellationToken);
+        return RunAsync(CreateContext(command, isValidateOnly: false), cancellationToken);
     }
 
     public Task<OperationResult<TResult>> SendAsync<TResult>(
@@ -26,7 +30,7 @@ internal sealed class CommandDispatcher : ICommandDispatcher
     {
         ArgumentNullException.ThrowIfNull(command);
 
-        return RunAsync<TResult>(new CommandContext(command), cancellationToken);
+        return RunAsync<TResult>(CreateContext(command, isValidateOnly: false), cancellationToken);
     }
 
     public Task<OperationResult> SendBatchAsync<TCommand>(
@@ -53,7 +57,7 @@ internal sealed class CommandDispatcher : ICommandDispatcher
     {
         ArgumentNullException.ThrowIfNull(command);
 
-        return RunAsync(new CommandContext(command) { IsValidateOnly = true }, cancellationToken);
+        return RunAsync(CreateContext(command, isValidateOnly: true), cancellationToken);
     }
 
     public Task<OperationResult> ValidateBatchAsync<TCommand>(
@@ -84,11 +88,21 @@ internal sealed class CommandDispatcher : ICommandDispatcher
         return context.Result!.WithResult<TResult>();
     }
 
-    private static CommandContext CreateBatchContext<TCommand>(IReadOnlyList<TCommand> commands, bool isValidateOnly)
+    // The registration is found here, before the pipeline, so the telemetry
+    // middleware (the first one) already has the span name it carries.
+    private CommandContext CreateContext(IDispatchable command, bool isValidateOnly)
+    {
+        _registry.TryGet(command.GetType(), out CommandRegistration? registration);
+        return new CommandContext(command, registration) { IsValidateOnly = isValidateOnly };
+    }
+
+    private CommandContext CreateBatchContext<TCommand>(IReadOnlyList<TCommand> commands, bool isValidateOnly)
         where TCommand : class, IDispatchable
     {
         TCommand[] batch = CopyBatch(commands);
-        return new CommandContext(batch, BatchCommandType(batch)) { IsValidateOnly = isValidateOnly };
+        Type commandType = BatchCommandType(batch);
+        _registry.TryGet(commandType, out CommandRegistration? registration);
+        return new CommandContext(batch, commandType, registration) { IsValidateOnly = isValidateOnly };
     }
 
     // The one copy of the caller's list: the dispatch runs async, so the

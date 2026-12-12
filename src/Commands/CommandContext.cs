@@ -20,23 +20,25 @@ namespace ArchPillar.Extensions.Commands;
 /// </remarks>
 public sealed class CommandContext : IPipelineContext
 {
-    internal CommandContext(IDispatchable command)
+    internal CommandContext(IDispatchable command, CommandRegistration? registration)
     {
         ArgumentNullException.ThrowIfNull(command);
         Command = command;
         CommandType = command.GetType();
+        Registration = registration;
         Validation = new ValidationContext();
     }
 
     // The pipeline runs once around the whole batch, so middlewares (transactions,
     // telemetry, exceptions) wrap the group rather than each item.
-    internal CommandContext(IReadOnlyList<IDispatchable> commands, Type commandType)
+    internal CommandContext(IReadOnlyList<IDispatchable> commands, Type commandType, CommandRegistration? registration)
     {
         ArgumentNullException.ThrowIfNull(commands);
         ArgumentNullException.ThrowIfNull(commandType);
 
         BatchCommands = commands;
         CommandType = commandType;
+        Registration = registration;
         Validation = new ValidationContext();
     }
 
@@ -141,12 +143,13 @@ public sealed class CommandContext : IPipelineContext
         }
     }
 
-    // Set by DispatchValidationMiddleware before the user middlewares run; the
-    // router dispatches through it.
-    internal CommandRegistration? Registration { get; set; }
+    // The command type's registration, found by the dispatcher; null when none
+    // is registered, and DispatchValidationMiddleware then ends the dispatch.
+    // The router dispatches through it, and Result checks successes against it.
+    internal CommandRegistration? Registration { get; }
 
     /// <inheritdoc/>
-    public string OperationName => "Commands." + CommandType.Name;
+    public string OperationName => Registration?.OperationName ?? CommandRegistration.OperationNameOf(CommandType);
 
     /// <inheritdoc/>
     public ActivityKind ActivityKind => ActivityKind.Internal;
