@@ -19,8 +19,8 @@ internal sealed class CatalogStore : IDisposable
     // own registry is lock-free, and provider calls (reflection + I/O) are NEVER made under _gate: they take the CLR
     // loader lock, and the resource provider's AssemblyLoad watch fires under that lock, so holding _gate across one
     // would invert lock order and deadlock.
-    private readonly object _gate = new();
-    private readonly object _startupGate = new();
+    private readonly Lock _gate = new();
+    private readonly Lock _startupGate = new();
     // The active configuration, swapped wholesale on construct/Configure; read for the culture-loading mode
     // (eager/on-demand) and the hot-reload setting.
     private volatile LocalizerOptions _options = new();

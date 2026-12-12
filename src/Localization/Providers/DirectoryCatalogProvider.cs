@@ -171,7 +171,7 @@ public sealed class DirectoryCatalogProvider : ICatalogProvider
         private readonly TimeSpan _debounce;
         private readonly Func<string, CatalogDescriptor?> _describe;
         private readonly Action<CatalogDescriptor> _onChanged;
-        private readonly object _gate = new();
+        private readonly Lock _gate = new();
         private readonly HashSet<string> _pending = new(StringComparer.Ordinal);
 
         public DirectoryWatch(string directory, TimeSpan debounce, Func<string, CatalogDescriptor?> describe, Action<CatalogDescriptor> onChanged)

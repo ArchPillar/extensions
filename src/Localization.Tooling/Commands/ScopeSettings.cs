@@ -98,10 +98,15 @@ internal class AuthoringScopeSettings : ScopeSettings
     /// caller supplies it without staging files by hand. An <c>@FILE</c> entry names a file listing them one per
     /// line, which is how the build passes its own list: every reference directory on a command line would not fit.
     /// </summary>
-    public IReadOnlyList<string> ReferenceDirectories =>
-        [.. Reference
-            .SelectMany(value => value.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-            .SelectMany(ExpandReference)];
+    public IReadOnlyList<string> ReadReferenceDirectories()
+    {
+        return
+        [
+            .. Reference
+                .SelectMany(value => value.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                .SelectMany(ExpandReference)
+        ];
+    }
 
     /// <summary>Whether attribute-carried strings are extracted (on unless <c>--no-annotations</c>).</summary>
     public bool IncludeAnnotations => !NoAnnotations;

@@ -16,7 +16,7 @@ public sealed class LocalizationContext : IDisposable, ILocalizerFactory
     // Guards the compare-and-set of the current configuration so a concurrent reconfigure cannot interleave the
     // dedupe check with the swap. Acquired only outside the store's own locks (the store never calls back here), so
     // it introduces no lock-order inversion.
-    private readonly object _configureGate = new();
+    private readonly Lock _configureGate = new();
     // The configuration currently applied to this context — the one owner of that fact, so Configure can skip a
     // redundant rebuild. Reset returns it to the default alongside the store, so the two never disagree.
     private LocalizerOptions _options;

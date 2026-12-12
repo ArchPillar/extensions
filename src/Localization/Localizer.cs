@@ -11,7 +11,7 @@ namespace ArchPillar.Extensions.Localization;
 /// </summary>
 public static class Localizer
 {
-    private static readonly object _gate = new();
+    private static readonly Lock _gate = new();
     private static LocalizationContext? _ambient;
 
     /// <summary>The global-namespace ambient localizer (the uncategorized bucket).</summary>
