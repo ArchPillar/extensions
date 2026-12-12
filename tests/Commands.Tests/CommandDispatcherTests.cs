@@ -274,7 +274,7 @@ public class CommandDispatcherTests
             ArgumentNullException.ThrowIfNull(context);
             ArgumentNullException.ThrowIfNull(next);
 
-            await next(context, cancellationToken).ConfigureAwait(false);
+            await next(context, cancellationToken);
             Seen = context.Result;
         }
     }

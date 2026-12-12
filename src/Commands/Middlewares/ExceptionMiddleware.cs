@@ -19,7 +19,7 @@ internal sealed class ExceptionMiddleware : IPipelineMiddleware<CommandContext>
 
         try
         {
-            await next(context, cancellationToken).ConfigureAwait(false);
+            await next(context, cancellationToken);
         }
         catch (OperationException ex)
         {

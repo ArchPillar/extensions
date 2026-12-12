@@ -24,6 +24,6 @@ public static class ServiceProviderDispatchExtensions
         ArgumentNullException.ThrowIfNull(send);
 
         await using AsyncServiceScope scope = services.CreateAsyncScope();
-        return await send(scope.ServiceProvider.GetRequiredService<ICommandDispatcher>()).ConfigureAwait(false);
+        return await send(scope.ServiceProvider.GetRequiredService<ICommandDispatcher>());
     }
 }

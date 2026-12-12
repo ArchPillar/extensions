@@ -33,7 +33,7 @@ internal sealed class DispatchValidationMiddleware(CommandRegistry registry) : I
         }
 
         context.Registration = registration;
-        await next(context, cancellationToken).ConfigureAwait(false);
+        await next(context, cancellationToken);
         context.Result ??= DispatchFailures.ResultMissing(context.CommandType);
     }
 }

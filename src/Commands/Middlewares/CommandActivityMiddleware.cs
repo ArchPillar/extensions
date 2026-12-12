@@ -41,7 +41,7 @@ internal sealed class CommandActivityMiddleware : IPipelineMiddleware<CommandCon
             {
                 context.EnrichActivity(activity);
 
-                await next(context, cancellationToken).ConfigureAwait(false);
+                await next(context, cancellationToken);
 
                 // ExceptionMiddleware (registered inside this one) absorbs
                 // OperationException / unhandled throws into context.Result.

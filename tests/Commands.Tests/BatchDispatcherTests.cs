@@ -285,7 +285,7 @@ public class BatchDispatcherTests
 
             Invocations++;
             LastBatchSize = context.BatchCommands?.Count;
-            await next(context, cancellationToken).ConfigureAwait(false);
+            await next(context, cancellationToken);
         }
     }
 

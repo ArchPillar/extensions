@@ -26,7 +26,7 @@ internal sealed class CommandDispatcher : ICommandDispatcher
     {
         ArgumentNullException.ThrowIfNull(command);
 
-        OperationResult result = await RunAsync(new CommandContext(command), cancellationToken).ConfigureAwait(false);
+        OperationResult result = await RunAsync(new CommandContext(command), cancellationToken);
         return result.WithResult<TResult>();
     }
 
@@ -47,7 +47,7 @@ internal sealed class CommandDispatcher : ICommandDispatcher
     {
         ArgumentNullException.ThrowIfNull(commands);
 
-        OperationResult result = await RunAsync(new CommandContext(CopyBatch(commands), typeof(TCommand)), cancellationToken).ConfigureAwait(false);
+        OperationResult result = await RunAsync(new CommandContext(CopyBatch(commands), typeof(TCommand)), cancellationToken);
         return result.WithResult<IReadOnlyList<TResult>>();
     }
 
@@ -73,7 +73,7 @@ internal sealed class CommandDispatcher : ICommandDispatcher
     // type where it is set, so the typed overloads only lift failures.
     private async Task<OperationResult> RunAsync(CommandContext context, CancellationToken cancellationToken)
     {
-        await _pipeline.ExecuteAsync(context, cancellationToken).ConfigureAwait(false);
+        await _pipeline.ExecuteAsync(context, cancellationToken);
         return context.Result!;
     }
 

@@ -20,8 +20,8 @@ internal sealed class CommandRouter(IServiceProvider services) : IPipelineHandle
             ?? throw new UnreachableException("DispatchValidationMiddleware sets the registration before the router runs.");
 
         context.Result = context.BatchCommands is { } commands
-            ? await SendBatchAsync(registration, commands, context, cancellationToken).ConfigureAwait(false)
-            : await SendOneAsync(registration, context.Command!, context, cancellationToken).ConfigureAwait(false);
+            ? await SendBatchAsync(registration, commands, context, cancellationToken)
+            : await SendOneAsync(registration, context.Command!, context, cancellationToken);
     }
 
     // Validation ends the dispatch with its failure, or with Ok when the
@@ -45,13 +45,13 @@ internal sealed class CommandRouter(IServiceProvider services) : IPipelineHandle
     {
         ICommandHandler handler = registration.ResolveHandler(services);
 
-        await registration.ValidateAsync(handler, command, context.Validation, cancellationToken).ConfigureAwait(false);
+        await registration.ValidateAsync(handler, command, context.Validation, cancellationToken);
         if (EndsAfterValidation(context, out OperationResult? result))
         {
             return result;
         }
 
-        OperationResult? handled = await registration.HandleAsync(handler, command, cancellationToken).ConfigureAwait(false);
+        OperationResult? handled = await registration.HandleAsync(handler, command, cancellationToken);
         return handled ?? DispatchFailures.HandlerReturnedNull(
             registration.CommandType, handler.GetType(), nameof(ICommandHandler<>.HandleAsync));
     }
@@ -76,13 +76,13 @@ internal sealed class CommandRouter(IServiceProvider services) : IPipelineHandle
         CommandContext context,
         CancellationToken cancellationToken)
     {
-        await registration.ValidateBatchAsync(batchHandler, commands, context.Validation, cancellationToken).ConfigureAwait(false);
+        await registration.ValidateBatchAsync(batchHandler, commands, context.Validation, cancellationToken);
         if (EndsAfterValidation(context, out OperationResult? result))
         {
             return result;
         }
 
-        OperationResult? handled = await registration.HandleBatchAsync(batchHandler, commands, cancellationToken).ConfigureAwait(false);
+        OperationResult? handled = await registration.HandleBatchAsync(batchHandler, commands, cancellationToken);
         return handled ?? DispatchFailures.HandlerReturnedNull(
             registration.CommandType, batchHandler.GetType(), nameof(IBatchCommandHandler<>.HandleBatchAsync));
     }
@@ -97,13 +97,13 @@ internal sealed class CommandRouter(IServiceProvider services) : IPipelineHandle
     {
         ICommandHandler handler = registration.ResolveHandler(services);
 
-        await ValidateItemsAsync(registration, handler, commands, context.Validation, cancellationToken).ConfigureAwait(false);
+        await ValidateItemsAsync(registration, handler, commands, context.Validation, cancellationToken);
         if (EndsAfterValidation(context, out OperationResult? result))
         {
             return result;
         }
 
-        return await HandleItemsAsync(registration, handler, commands, cancellationToken).ConfigureAwait(false);
+        return await HandleItemsAsync(registration, handler, commands, cancellationToken);
     }
 
     private static async Task ValidateItemsAsync(
@@ -117,7 +117,7 @@ internal sealed class CommandRouter(IServiceProvider services) : IPipelineHandle
         {
             cancellationToken.ThrowIfCancellationRequested();
             var itemValidation = new ItemValidationContext(validation, i);
-            await registration.ValidateAsync(handler, commands[i], itemValidation, cancellationToken).ConfigureAwait(false);
+            await registration.ValidateAsync(handler, commands[i], itemValidation, cancellationToken);
         }
     }
 
@@ -133,7 +133,7 @@ internal sealed class CommandRouter(IServiceProvider services) : IPipelineHandle
         for (var i = 0; i < commands.Count; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            OperationResult result = await registration.HandleAsync(handler, commands[i], cancellationToken).ConfigureAwait(false)
+            OperationResult result = await registration.HandleAsync(handler, commands[i], cancellationToken)
                 ?? DispatchFailures.HandlerReturnedNull(registration.CommandType, handler.GetType(), nameof(ICommandHandler<>.HandleAsync));
             if (result.IsFailure)
             {

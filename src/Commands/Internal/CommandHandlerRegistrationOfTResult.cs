@@ -32,9 +32,7 @@ internal sealed class CommandHandlerRegistration<TCommand, TResult>() : CommandR
         IDispatchable command,
         CancellationToken cancellationToken)
     {
-        return await ((ICommandHandler<TCommand, TResult>)handler)
-            .HandleAsync((TCommand)command, cancellationToken)
-            .ConfigureAwait(false);
+        return await ((ICommandHandler<TCommand, TResult>)handler).HandleAsync((TCommand)command, cancellationToken);
     }
 
     public override Task ValidateBatchAsync(
@@ -54,9 +52,9 @@ internal sealed class CommandHandlerRegistration<TCommand, TResult>() : CommandR
         IReadOnlyList<IDispatchable> commands,
         CancellationToken cancellationToken)
     {
-        return await ((IBatchCommandHandler<TCommand, TResult>)batchHandler)
-            .HandleBatchAsync((IReadOnlyList<TCommand>)commands, cancellationToken)
-            .ConfigureAwait(false);
+        return await ((IBatchCommandHandler<TCommand, TResult>)batchHandler).HandleBatchAsync(
+            (IReadOnlyList<TCommand>)commands,
+            cancellationToken);
     }
 
     // Every item succeeded through this registration's handler, so each is an
