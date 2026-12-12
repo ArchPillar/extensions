@@ -725,7 +725,7 @@ public class BatchDispatcherTests
     }
 
     [Fact]
-    public async Task SendBatchAsync_ItemValidatorThrows_ReturnsTheExceptionMiddlewaresFailureAsync()
+    public async Task SendBatchAsync_ItemValidatorThrows_ReturnsTheUnhandledExceptionFailureAsync()
     {
         var log = new OrderLog();
         using IHost host = BuildOrderHost(log);

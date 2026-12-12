@@ -97,7 +97,7 @@ A few patterns to notice:
   public override Task<OperationResult> HandleAsync(...) => Ok();
   ```
 
-- `EnsureFound(...)` throws an `OperationException(OperationStatus.NotFound, ...)`. The built-in `ExceptionMiddleware` catches it and writes the carried result back into the dispatch outcome — no need to write the early-return path manually.
+- `EnsureFound(...)` throws an `OperationException(OperationStatus.NotFound, ...)`. Built-in dispatch validation catches it and writes the carried result back into the dispatch outcome — no need to write the early-return path manually.
 
 - `validation.NotEmpty(...).Range(...)` chains; every helper returns the context so multiple checks accumulate.
 
@@ -112,7 +112,7 @@ services.AddCommandHandler<CreateOrder, Guid, CreateOrderHandler>();
 services.AddCommandHandler<CancelOrder, CancelOrderHandler>();
 ```
 
-`AddCommands()` registers the dispatcher, the shared pipeline, and the three built-in middlewares (telemetry, exceptions, dispatch validation), which always run first. Validation runs inside the router, so any middleware you add (transactions, unit-of-work, retry, locks) wraps both validation and the handler. A command with no registered handler fails with a 500 whose problem type is `command_handler_missing`, before your middlewares run.
+`AddCommands()` registers the dispatcher, the shared pipeline, and the two built-in middlewares (telemetry, and dispatch validation, which also turns exceptions into results), which always run first. Validation runs inside the router, so any middleware you add (transactions, unit-of-work, retry, locks) wraps both validation and the handler. A command with no registered handler fails with a 500 whose problem type is `command_handler_missing`, before your middlewares run.
 
 ## 5. Dispatch
 

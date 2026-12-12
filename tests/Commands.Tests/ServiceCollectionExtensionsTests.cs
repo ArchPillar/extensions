@@ -22,7 +22,7 @@ public class ServiceCollectionExtensionsTests
     }
 
     [Fact]
-    public async Task AddCommands_MiddlewareRegisteredBefore_RunsInsideTheExceptionMiddlewareAsync()
+    public async Task AddCommands_MiddlewareRegisteredBefore_HasItsExceptionTurnedIntoAResultAsync()
     {
         HostApplicationBuilder builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
         builder.Services.AddPipelineMiddleware<CommandContext, ThrowingMiddleware>();

@@ -15,18 +15,19 @@ public static class ServiceCollectionExtensions
 {
     /// <summary>
     /// Registers the command dispatcher and its pipeline: the built-in
-    /// telemetry, exception and dispatch validation middlewares first, then every
+    /// telemetry and dispatch validation middlewares first, then every
     /// <see cref="IPipelineMiddleware{T}"/> of <see cref="CommandContext"/>
     /// you register, in registration order, then the handler.
     /// </summary>
     /// <remarks>
     /// The built-in middlewares run first whether your middlewares are
-    /// registered before or after this call, so their exceptions become
-    /// results and their work is part of the dispatch's span. Dispatch
-    /// validation ends a dispatch before your middlewares run when the command
-    /// has no handler (a 500 with problem type <c>command_handler_missing</c>),
-    /// and fails a dispatch that ends without a result or with a success of the
-    /// wrong type. An empty batch never enters the pipeline: the dispatcher
+    /// registered before or after this call, so your middlewares' exceptions
+    /// become results and their work is part of the dispatch's span. Dispatch
+    /// validation makes every dispatch end with a result: it ends a dispatch
+    /// before your middlewares run when the command has no handler (a 500 with
+    /// problem type <c>command_handler_missing</c>), turns an exception into a
+    /// failure, and fails a dispatch that ends without a result or with a
+    /// success of the wrong type. An empty batch never enters the pipeline: the dispatcher
     /// returns <c>NotModified</c> for it.
     /// </remarks>
     /// <param name="services">The service collection.</param>
@@ -38,14 +39,12 @@ public static class ServiceCollectionExtensions
         services.TryAddSingleton<CommandRegistry>();
         services.TryAddScoped<ICommandDispatcher, CommandDispatcher>();
         services.TryAddSingleton<CommandActivityMiddleware>();
-        services.TryAddSingleton<ExceptionMiddleware>();
         services.TryAddSingleton<DispatchValidationMiddleware>();
         services.TryAddScoped<CommandRouter>();
         services.TryAddScoped(static services => new Pipeline<CommandContext>(
             services.GetRequiredService<CommandRouter>(),
             [
                 services.GetRequiredService<CommandActivityMiddleware>(),
-                services.GetRequiredService<ExceptionMiddleware>(),
                 services.GetRequiredService<DispatchValidationMiddleware>(),
                 .. services.GetServices<IPipelineMiddleware<CommandContext>>(),
             ]));

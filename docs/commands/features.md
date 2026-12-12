@@ -317,7 +317,7 @@ dispatch a savepoint.
 ## Result transport and exceptions
 
 A handler can either `return` a failure or `throw` it; both produce the same
-outcome to the caller. The built-in `ExceptionMiddleware` (registered by
+outcome to the caller. Built-in dispatch validation (registered by
 `AddCommands()`) turns a throw into an `OperationResult`:
 
 - An `OperationException` carrying a failure — what `EnsureFound`, `Ensure`,
@@ -485,8 +485,8 @@ without also receiving every other pipeline's activities. Each activity is named
 after the command's runtime type, `Commands.<CommandTypeName>`, and carries a
 `command.type` tag with its full name (plus
 `command.batch.size` for batches, and `command.validate_only` = `true` for a
-[validate-only dispatch](#validate-without-handling)). When the dispatch fails — the inner
-`ExceptionMiddleware` absorbs a throw, the dispatch is
+[validate-only dispatch](#validate-without-handling)). When the dispatch fails — dispatch
+validation absorbs a throw, the dispatch is
 [broken](#when-the-dispatch-itself-is-broken), or the router writes a failure —
 the activity is marked `Error` with the failure detail and a `command.status`
 tag. A command dispatched from inside a handler gets its own activity, a child
@@ -526,7 +526,8 @@ public async Task<OperationResult> HandleAsync(CancelOrder command, Cancellation
 ## DI registration
 
 `AddCommands()` registers the dispatcher, the `CommandRouter` terminal handler,
-the three built-in middlewares (telemetry, exceptions, dispatch validation), and
+the two built-in middlewares (telemetry, and dispatch validation, which also
+turns exceptions into results), and
 the shared `Pipeline<CommandContext>`, composed with the built-ins first. Calling
 it twice changes nothing. Each handler is then registered explicitly — there is
 no assembly scanning, no `MakeGenericMethod`, and no source generator, which

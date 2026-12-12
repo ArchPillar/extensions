@@ -26,8 +26,6 @@ Explicit non-goals:
                      │                                       │
 ICommandDispatcher ──► [ CommandActivityMiddleware ]         │
   (CommandContext)   │   ↓                                   │
-                     │ [ ExceptionMiddleware ]               │
-                     │   ↓                                   │
                      │ [ DispatchValidationMiddleware ]      │
                      │   ↓                                   │
                      │ [ user middlewares ]                  │
@@ -42,7 +40,7 @@ ICommandDispatcher ──► [ CommandActivityMiddleware ]         │
 
 A single shared pipeline means cross-cutting middlewares (transactions, logging, authorization) are written once and apply to every command. Per-command targeting, when needed, happens via `if (context.Command is CreateOrder)` checks inside the middleware. Only the dispatcher creates a `CommandContext`: its constructors are internal. Every dispatch is routed by the command's runtime type (`CommandContext.CommandType`), so a command held as an `IDispatchable` — a queued job — dispatches like any other.
 
-The three built-in middlewares always run first, in this order, whether your middlewares are registered before or after `AddCommands()`. Telemetry wraps everything; the exception middleware turns throws from everything inside it into results; dispatch validation ends a dispatch that cannot or need not run before any of your middlewares (a transaction, say) does work for it.
+The two built-in middlewares always run first, in this order, whether your middlewares are registered before or after `AddCommands()`. Telemetry wraps everything. Dispatch validation makes every dispatch end with a result: it ends a dispatch that cannot run before any of your middlewares (a transaction, say) does work for it, turns throws from everything inside it into results, and fails a dispatch that ends without one.
 
 **Validation runs inside the router**, not as a separate middleware. This is deliberate: validation that touches storage ("is this order still cancellable?") needs to read on the same transactional snapshot the handler will write against. By running validation as the first thing the terminal handler does, every user-added wrapping middleware (a transaction, a unit-of-work, a retry-with-backoff, a distributed lock) is in scope for both the validation read and the handler's write — no TOCTOU race between them.
 
@@ -160,7 +158,7 @@ A known limit: a middleware that sets a wrong-typed success *outside* a transact
 
 ## Result transport and exceptions
 
-`CommandContext.Result` (`OperationResult?`) is the slot middlewares populate. The router writes the handler's return value — a handler that returns `null` is a coding error, and the router writes a 500 `command_result_missing` naming the handler and the method instead (with the item's `index` in a batch), so the middlewares wrapping it see a failure to roll back on. (A handler that returns a `null` *task* fails with an exception, which `ExceptionMiddleware` turns into a 500 like any throw.) `ExceptionMiddleware` writes an `OperationResult` synthesized from any thrown exception:
+`CommandContext.Result` (`OperationResult?`) is the slot middlewares populate. The router writes the handler's return value — a handler that returns `null` is a coding error, and the router writes a 500 `command_result_missing` naming the handler and the method instead (with the item's `index` in a batch), so the middlewares wrapping it see a failure to roll back on. (A handler that returns a `null` *task* fails with an exception, which dispatch validation turns into a 500 like any throw.) Dispatch validation writes an `OperationResult` synthesized from any thrown exception:
 
 - `OperationException` carrying a failure (thrown via `throw OperationResult.NotFound(...)` or `Unwrap()`) → its carried `Result`, with the `Problem` body intact — even when it is an `OperationResult<TOther>` from a nested dispatch.
 - `OperationException` carrying a success → treated as an unhandled exception: `OperationResult.Failed(ex)`.
@@ -211,7 +209,7 @@ Task<OperationResult> ValidateBatchAsync<TCommand>(IReadOnlyList<TCommand> comma
 
 A validate-only dispatch asks whether a dispatch would be accepted. It is the same dispatch with `CommandContext.IsValidateOnly` set (`internal init`: middlewares read it, nothing outside the dispatcher sets it):
 
-- The whole pipeline runs — telemetry, exception handling, dispatch validation, your middlewares — because validators need the same ambient setup a real dispatch gives them (authentication, tenant, locks, exception mapping).
+- The whole pipeline runs — telemetry, dispatch validation (with its exception handling), your middlewares — because validators need the same ambient setup a real dispatch gives them (authentication, tenant, locks, exception mapping).
 - Dispatch validation is unchanged: a missing registration is the same 500 `command_handler_missing`. An empty batch is valid: `ValidateBatchAsync` returns a plain `Ok` before the lookup, without entering the pipeline.
 - The router validates exactly as for `SendAsync` / `SendBatchAsync` — the batch handler's `ValidateAsync`, or every item's with index-keyed errors — and ends there, with the validation failure or a plain `OperationResult.Ok()`. No `HandleAsync` / `HandleBatchAsync` runs.
 - The result is a plain `OperationResult` for every command shape: there is no value to carry. The `Result` setter's type check does not apply (see [Dispatch validation](#dispatch-validation)); a typed success a middleware sets is returned as it is.
@@ -233,7 +231,6 @@ Known limits:
 | Singleton | `CommandRegistry` |
 | Scoped    | `ICommandDispatcher` → `CommandDispatcher` |
 | Singleton | `CommandActivityMiddleware` |
-| Singleton | `ExceptionMiddleware` |
 | Singleton | `DispatchValidationMiddleware` |
 | Scoped    | `CommandRouter` |
 | Scoped    | `Pipeline<CommandContext>`, composed explicitly |
@@ -244,7 +241,7 @@ Calling Pipelines' `AddPipeline<CommandContext, …>()` after `AddCommands()` re
 
 ## Telemetry
 
-`CommandActivitySource.Name = "ArchPillar.Extensions.Commands"`. Activities are started by `CommandActivityMiddleware` on the Commands-owned `ActivitySource` so subscribers can opt in to command dispatches without also receiving every other pipeline's activities. The activity is named after the command's runtime type and always carries `command.type` (its full name; the tag name is the public constant `CommandActivitySource.CommandTypeTag`) and, in batch dispatches, `command.batch.size`; a validate-only dispatch adds `command.validate_only` = `true` (the span name is the same). Failures are recorded back onto the activity: when the inner `ExceptionMiddleware` absorbs a throw, dispatch validation ends the dispatch, or the router writes a failure result, the activity middleware reads `context.Result` after the inner chain returns and marks the activity as `Error` with the failure detail (plus a `command.status` tag). A command dispatched from inside a handler gets its own activity, a child of the outer one. When no listener is attached the middleware is a zero-allocation pass-through: the span name comes from the registration, built once per command type (a command with no registration builds it per dispatch, on the failure path).
+`CommandActivitySource.Name = "ArchPillar.Extensions.Commands"`. Activities are started by `CommandActivityMiddleware` on the Commands-owned `ActivitySource` so subscribers can opt in to command dispatches without also receiving every other pipeline's activities. The activity is named after the command's runtime type and always carries `command.type` (its full name; the tag name is the public constant `CommandActivitySource.CommandTypeTag`) and, in batch dispatches, `command.batch.size`; a validate-only dispatch adds `command.validate_only` = `true` (the span name is the same). Failures are recorded back onto the activity: when dispatch validation absorbs a throw or ends the dispatch, or the router writes a failure result, the activity middleware reads `context.Result` after the inner chain returns and marks the activity as `Error` with the failure detail (plus a `command.status` tag). A command dispatched from inside a handler gets its own activity, a child of the outer one. When no listener is attached the middleware is a zero-allocation pass-through: the span name comes from the registration, built once per command type (a command with no registration builds it per dispatch, on the failure path).
 
 ## Testing
 

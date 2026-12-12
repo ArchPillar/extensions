@@ -330,7 +330,7 @@ the same outcome to the caller; pick whichever keeps the code linear.
 public override async Task<OperationResult> HandleAsync(ArchiveNote command, CancellationToken cancellationToken)
 {
     var note = await context.Notes.FindAsync([command.Id], cancellationToken);
-    EnsureFound(note);                                  // throws → ExceptionMiddleware catches it
+    EnsureFound(note);                                  // throws → dispatch validation catches it
 
     if (note.IsArchived) return Conflict("Already archived.");   // OperationFailure → result
 

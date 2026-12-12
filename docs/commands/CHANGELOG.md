@@ -64,8 +64,10 @@ shifts that the type signatures alone don't reveal.
 - **`CommandContext.BatchResults` is removed.** An item-by-item batch now
   composes its result in the router, so the per-item results are no
   longer exposed on the context.
-- **The built-in `CommandActivityMiddleware` and `ExceptionMiddleware`
-  are internal**, and `AddCommands()` composes the pipeline itself: the
+- **The built-in middlewares are internal, and there are two.**
+  `CommandActivityMiddleware` is internal, and `ExceptionMiddleware` is
+  gone: dispatch validation now turns exceptions into results.
+  `AddCommands()` composes the pipeline itself: the
   built-in middlewares run first whatever the registration order, then
   your `IPipelineMiddleware<CommandContext>` registrations in order.
   Calling Pipelines' `AddPipeline<CommandContext, …>()` after
@@ -119,8 +121,8 @@ shifts that the type signatures alone don't reveal.
   (400–599) throws** `ArgumentException` from `ValidationContext.AddError`
   (and so from `Require`); it used to be reported as a `400`.
 - **A missing handler is a `command_handler_missing` failure.** A new
-  built-in dispatch validation middleware, after telemetry and the
-  exception middleware, finds the command's registration before your
+  built-in dispatch validation middleware, after telemetry, finds the
+  command's registration before your
   middlewares run. No handler → a 500 with problem type
   `command_handler_missing` (previously an `InvalidOperationException`
   surfaced as a generic 500). When only a batch handler is registered,

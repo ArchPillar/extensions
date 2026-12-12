@@ -19,7 +19,7 @@ using Microsoft.Extensions.Logging;
 //   - Implicit conversion of OperationResult to Task<OperationResult> in the
 //     sync NoContent() return path.
 //   - throw OperationResult — the implicit conversion to Exception unwraps to
-//     OperationException, caught by ExceptionMiddleware and turned back into
+//     OperationException, caught by dispatch validation and turned back into
 //     an OperationResult.
 //   - Telemetry: every dispatch produces an Activity on
 //     CommandActivitySource.Name.

@@ -43,8 +43,8 @@ internal sealed class CommandActivityMiddleware : IPipelineMiddleware<CommandCon
 
                 await next(context, cancellationToken);
 
-                // ExceptionMiddleware (registered inside this one) absorbs
-                // OperationException / unhandled throws into context.Result.
+                // DispatchValidationMiddleware (registered inside this one)
+                // absorbs OperationException / unhandled throws into context.Result.
                 // From this middleware's perspective the call returned
                 // normally — so we have to consult the result slot to know
                 // whether the dispatch actually succeeded.
