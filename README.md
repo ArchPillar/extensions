@@ -68,6 +68,7 @@ A user-interface translation library. Translatable strings are written once at t
 │   │   ├── Pipelines.BuilderSample/       # Direct (no-DI) Pipeline<T> sample
 │   │   └── Pipelines.HostSample/          # Host-builder + AddPipeline<T>() sample
 │   ├── Commands/
+│   │   ├── Commands.AspireSample/         # Aspire AppHost showing Commands telemetry in the dashboard
 │   │   ├── Commands.HostSample/           # Host-builder dispatcher sample
 │   │   └── Commands.WebApiSample/         # ASP.NET Core Minimal-API sample
 │   ├── Primitives/

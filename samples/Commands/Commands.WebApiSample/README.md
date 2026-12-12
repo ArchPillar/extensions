@@ -9,7 +9,7 @@ Demonstrates ArchPillar.Extensions.Commands behind HTTP endpoints in an ASP.NET 
 - Nested dispatch — `CopyNote`'s handler dispatches `CreateNote`, so the copy goes through `CreateNote`'s validation and runs in a savepoint.
 - Failures map to RFC 7807 problem responses via `OperationResult`.
 - Atomic batch create — either all notes succeed or the whole batch is rejected with one problem response.
-- Telemetry surfaces every dispatch as a `System.Diagnostics.Activity`.
+- Telemetry: every dispatch is a span, a duration measurement and log lines under `CommandTelemetry.Name`, wired through OpenTelemetry and exported over OTLP when an endpoint is configured.
 
 ## Running
 ```bash
@@ -19,3 +19,4 @@ Starts a web server; `/` redirects to `/notes`. Hit `GET /notes` to list, `POST 
 
 ## Notes
 - The store is a SQLite in-memory database kept open for the app lifetime, so transactions are real (commits and rollbacks observable) and reset each run.
+- Run on its own, the sample exports no telemetry: OTLP export turns on only when `OTEL_EXPORTER_OTLP_ENDPOINT` is set. Run [Commands.AspireSample](../Commands.AspireSample/) to see the spans, metrics and logs in the Aspire dashboard.
