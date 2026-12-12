@@ -58,6 +58,15 @@ public class ServiceCollectionExtensionsTests
     }
 
     [Fact]
+    public void AddCommands_CalledTwice_RegistersEverythingOnce()
+    {
+        IServiceCollection once = new ServiceCollection().AddCommands();
+        IServiceCollection twice = new ServiceCollection().AddCommands().AddCommands();
+
+        Assert.Equal(once.Select(descriptor => descriptor.ServiceType), twice.Select(descriptor => descriptor.ServiceType));
+    }
+
+    [Fact]
     public async Task AddCommands_CalledTwice_StartsOneSpanPerDispatchAsync()
     {
         using var recorder = new CommandActivityRecorder();
