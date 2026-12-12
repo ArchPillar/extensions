@@ -173,12 +173,13 @@ dance.
 ```csharp
 // Sync
 Order order = result.Unwrap();        // returns Value on success, throws on failure
-nonGenericResult.Unwrap();            // void — asserts success on the non-generic result
 
-// Async — extension on Task<OperationResult<T>> / Task<OperationResult>
+// Async — extension on Task<OperationResult<T>>
 Order order = await dispatcher.SendAsync(getOrder).UnwrapAsync();
-await        dispatcher.SendAsync(cancelOrder).UnwrapAsync();
 ```
+
+A non-generic `OperationResult` carries no value, so there is nothing to unwrap: assert its
+success with [`ThrowIfFailed()`](#throwiffailed).
 
 The thrown `OperationException` carries the original result — catch it for status-aware
 handling, or let it propagate to a boundary handler that maps it back to a response.

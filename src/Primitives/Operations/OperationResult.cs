@@ -102,12 +102,6 @@ public partial class OperationResult
     }
 
     /// <summary>
-    /// Asserts the operation succeeded. Throws <see cref="OperationException"/>
-    /// on failure. The sync analogue to a <c>void</c>-returning method call.
-    /// </summary>
-    public void Unwrap() => ThrowIfFailed();
-
-    /// <summary>
     /// Returns this result as an <see cref="OperationResult{TValue}"/>: itself
     /// when it already is one, or, for a failure of any other type, a new
     /// result with the same <see cref="Status"/>, <see cref="Problem"/> and

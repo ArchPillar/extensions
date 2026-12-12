@@ -35,7 +35,7 @@ public sealed class OperationResult<TValue> : OperationResult
     /// <see cref="OperationException"/> on failure.
     /// </summary>
     /// <returns>The non-null payload.</returns>
-    public new TValue Unwrap()
+    public TValue Unwrap()
     {
         ThrowIfFailed();
         return Value!;

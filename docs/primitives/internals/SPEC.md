@@ -103,14 +103,13 @@ public class OperationResult
     public bool IsFailure { get; }                  // !IsSuccess
 
     public OperationResult ThrowIfFailed(params ReadOnlySpan<OperationStatus> except);
-    public void Unwrap();
     public virtual OperationResult<TValue> WithResult<TValue>();
 }
 
 public sealed class OperationResult<TValue> : OperationResult
 {
     public TValue? Value { get; init; }
-    public new TValue Unwrap();
+    public TValue Unwrap();
     public override OperationResult<TOther> WithResult<TOther>();
 }
 ```
@@ -189,18 +188,16 @@ public static implicit operator OperationResult<TValue>(OperationFailure failure
 
 ## Unwrap semantics
 
-`Unwrap` is the boundary call that asserts success and surfaces the value:
+`Unwrap` is the boundary call that trades a typed result for its value:
 
-- `OperationResult.Unwrap()` returns `void` — it asserts success and throws
+- `OperationResult<TValue>.Unwrap()` returns the non-null `Value` on success and throws
   `OperationException` on failure (via `ThrowIfFailed`).
-- `OperationResult<TValue>.Unwrap()` (a `new` override) returns the non-null `Value` on
-  success, throws on failure.
-- `OperationResultExtensions.UnwrapAsync` are awaitable extensions on
-  `Task<OperationResult>` / `Task<OperationResult<TValue>>` that remove the
-  `(await …).Unwrap()` parenthesis dance.
+- `OperationResultExtensions.UnwrapAsync` is the awaitable extension on
+  `Task<OperationResult<TValue>>` that removes the `(await …).Unwrap()` parenthesis dance.
+- The non-generic `OperationResult` has no value to unwrap, so it has no `Unwrap`: asserting
+  its success is `ThrowIfFailed()` — one door for one job.
 
 ```csharp
-public static async Task UnwrapAsync(this Task<OperationResult> task);
 public static async Task<TValue> UnwrapAsync<TValue>(this Task<OperationResult<TValue>> task);
 ```
 
@@ -255,10 +252,8 @@ assembly. `Failed(exception)` captures the exception and uses its `Message` as t
 | `OperationResult.IsSuccess` | `bool` (get) |
 | `OperationResult.IsFailure` | `bool` (get) |
 | `OperationResult.ThrowIfFailed(params ReadOnlySpan<OperationStatus> except)` | `OperationResult` — throws on a failure whose status is not in `except` |
-| `OperationResult.Unwrap()` | `void` |
 | `OperationResult<TValue>.Unwrap()` | `TValue` |
 | `OperationResult.WithResult<TValue>()` | `OperationResult<TValue>` |
-| `Task<OperationResult>.UnwrapAsync()` | `Task` |
 | `Task<OperationResult<TValue>>.UnwrapAsync()` | `Task<TValue>` |
 
 ### Success factories
