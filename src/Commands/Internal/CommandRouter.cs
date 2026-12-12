@@ -51,7 +51,9 @@ internal sealed class CommandRouter(IServiceProvider services) : IPipelineHandle
             return result;
         }
 
-        return await registration.HandleAsync(handler, command, cancellationToken).ConfigureAwait(false);
+        OperationResult? handled = await registration.HandleAsync(handler, command, cancellationToken).ConfigureAwait(false);
+        return handled ?? DispatchFailures.HandlerReturnedNull(
+            registration.CommandType, handler.GetType(), nameof(ICommandHandler<>.HandleAsync));
     }
 
     private Task<OperationResult> SendBatchAsync(
@@ -80,7 +82,9 @@ internal sealed class CommandRouter(IServiceProvider services) : IPipelineHandle
             return result;
         }
 
-        return await registration.HandleBatchAsync(batchHandler, commands, cancellationToken).ConfigureAwait(false);
+        OperationResult? handled = await registration.HandleBatchAsync(batchHandler, commands, cancellationToken).ConfigureAwait(false);
+        return handled ?? DispatchFailures.HandlerReturnedNull(
+            registration.CommandType, batchHandler.GetType(), nameof(IBatchCommandHandler<>.HandleBatchAsync));
     }
 
     // Every item is validated before any is handled, so an invalid item stops
@@ -129,7 +133,8 @@ internal sealed class CommandRouter(IServiceProvider services) : IPipelineHandle
         for (var i = 0; i < commands.Count; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            OperationResult result = await registration.HandleAsync(handler, commands[i], cancellationToken).ConfigureAwait(false);
+            OperationResult result = await registration.HandleAsync(handler, commands[i], cancellationToken).ConfigureAwait(false)
+                ?? DispatchFailures.HandlerReturnedNull(registration.CommandType, handler.GetType(), nameof(ICommandHandler<>.HandleAsync));
             if (result.IsFailure)
             {
                 return WithItemIndex(result, i);

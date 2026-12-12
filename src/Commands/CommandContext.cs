@@ -106,7 +106,9 @@ public sealed class CommandContext : IPipelineContext
     /// wrapping yours see an exception rather than a success (a transaction
     /// rolls back), and the caller gets a 500 with problem type
     /// <c>command_result_type_mismatch</c>. A dispatch that ends with no
-    /// result fails with a 500 <c>command_result_missing</c>.
+    /// result fails with a 500 <c>command_result_missing</c>; a handler that
+    /// returns <c>null</c> gets the same failure from the router, naming the
+    /// handler, so your middlewares see it.
     /// <para>
     /// A validate-only dispatch (<see cref="IsValidateOnly"/>) accepts any
     /// result: it ends with the router's plain <c>Ok</c> even for a

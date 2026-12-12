@@ -150,13 +150,13 @@ The router runs validation immediately before the handler, so any user-supplied 
 
 With the registration attached, `context.Result` checks every value it is given. A failure of any shape is accepted. A success whose type is not the command's result type (`OperationResult`, `OperationResult<TResult>`, or `OperationResult<IReadOnlyList<TResult>>` for a batch) makes the setter throw an `OperationException` carrying the 500 `command_result_type_mismatch` failure. The bug surfaces at the middleware that wrote it; the user middlewares wrapping it see an exception, not a success, so a transaction rolls back; the exception middleware turns it back into the failure for the caller. Only user middlewares can write such a value: the router's results are typed by the handler interfaces, and the built-in middlewares write failures or a correctly typed empty-batch result. A [validate-only dispatch](#validate-only-dispatch) is exempt from the check: the router ends it with a plain `Ok` whatever the command's result type, and the caller receives a plain `OperationResult`.
 
-On the way out, a dispatch with no result (a middleware returned without calling `next` and without setting `context.Result`) gets a 500 `command_result_missing`.
+On the way out, a dispatch with no result (a middleware returned without calling `next` and without setting `context.Result`) gets a 500 `command_result_missing`. A handler that returns `null` never gets this far: the router fails it first (see [Result transport](#result-transport-and-exceptions)).
 
 A known limit: a middleware that sets a wrong-typed success *outside* a transaction middleware, after that transaction committed, cannot undo the commit. The caller still gets the 500.
 
 ## Result transport and exceptions
 
-`CommandContext.Result` (`OperationResult?`) is the slot middlewares populate. The router writes the handler's return value; `ExceptionMiddleware` writes an `OperationResult` synthesized from any thrown exception:
+`CommandContext.Result` (`OperationResult?`) is the slot middlewares populate. The router writes the handler's return value — a handler that returns `null` is a coding error, and the router writes a 500 `command_result_missing` naming the handler and the method instead (with the item's `index` in a batch), so the middlewares wrapping it see a failure to roll back on. (A handler that returns a `null` *task* fails on `await` with a `NullReferenceException`, which `ExceptionMiddleware` turns into a 500 like any throw.) `ExceptionMiddleware` writes an `OperationResult` synthesized from any thrown exception:
 
 - `OperationException` carrying a failure (thrown via `throw OperationResult.NotFound(...)` or `Unwrap()`) → its carried `Result`, with the `Problem` body intact — even when it is an `OperationResult<TOther>` from a nested dispatch.
 - `OperationException` carrying a success → treated as an unhandled exception: `OperationResult.Failed(ex)`.
@@ -261,7 +261,7 @@ The library's own tests use the package, so it is exercised on every build.
   | Problem type | Cause |
   | --- | --- |
   | `command_handler_missing` | No command handler is registered for the command type (the detail says so when only a batch handler is). |
-  | `command_result_missing` | A middleware returned without calling `next` and without setting `context.Result`. |
+  | `command_result_missing` | A middleware returned without calling `next` and without setting `context.Result`, or a handler returned `null` (the detail names the handler and the method). |
   | `command_result_type_mismatch` | A middleware set `context.Result` to a success of the wrong type. |
 
 - Opt into `ValidateCommandRegistrations()` to surface unresolvable handler dependencies and batch-only registrations at startup instead of at dispatch. It sees only what was registered: a command type with no registration surfaces only at dispatch, as `command_handler_missing`.

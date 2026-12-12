@@ -3,8 +3,10 @@ using ArchPillar.Extensions.Operations;
 namespace ArchPillar.Extensions.Commands.Internal;
 
 // The failures that mean the dispatch itself is broken, not the command: a
-// missing handler, or a middleware that ended the dispatch without a usable
-// result. Each is a 500 with its own problem type.
+// missing handler, a handler that returned null, or a middleware that ended
+// the dispatch without a usable result. Each is a 500; the problem type names
+// the symptom (no handler, no result, wrong result type) and the detail names
+// the culprit.
 internal static class DispatchFailures
 {
     public static OperationFailure HandlerMissing(Type commandType, BatchHandlerRegistration? batchHandler)
@@ -29,6 +31,14 @@ internal static class DispatchFailures
             "command_result_missing",
             $"The dispatch of {commandType.FullName} ended without a result: a middleware returned without calling next "
                 + "and without setting CommandContext.Result.");
+    }
+
+    public static OperationFailure HandlerReturnedNull(Type commandType, Type handlerType, string method)
+    {
+        return Build(
+            "command_result_missing",
+            $"{TypeNames.Describe(handlerType)} returned null from {method} for {commandType.FullName}: "
+                + "a handler must return an OperationResult.");
     }
 
     public static OperationFailure ResultTypeMismatch(Type commandType, Type expected, Type actual)

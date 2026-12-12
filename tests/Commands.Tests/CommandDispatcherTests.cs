@@ -1,5 +1,6 @@
 using ArchPillar.Extensions.Commands.Testing;
 using ArchPillar.Extensions.Operations;
+using ArchPillar.Extensions.Pipelines;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
@@ -205,6 +206,77 @@ public class CommandDispatcherTests
         OperationResult<int> result = await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new CountItems()));
 
         Assert.Equal(7, result.Value);
+    }
+
+    [Fact]
+    public async Task SendAsync_HandlerReturnsNull_ReturnsResultMissingNamingTheHandlerAsync()
+    {
+        using IHost host = CommandTestHost.Create(services => services.AddCommandHandler<Forget, NullReturningHandler>());
+
+        OperationResult result = await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new Forget()));
+
+        Assert.Equal(OperationStatus.InternalServerError, result.Status);
+        Assert.Equal("command_result_missing", result.Problem?.Type);
+        Assert.Contains(nameof(NullReturningHandler), result.Problem?.Detail, StringComparison.Ordinal);
+        Assert.Contains("HandleAsync", result.Problem?.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task SendAsyncOfTResult_HandlerReturnsNull_ReturnsResultMissingNamingTheHandlerAsync()
+    {
+        using IHost host = CommandTestHost.Create(services => services.AddCommandHandler<ForgetCount, int, NullReturningCountHandler>());
+
+        OperationResult<int> result = await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new ForgetCount()));
+
+        Assert.Equal(OperationStatus.InternalServerError, result.Status);
+        Assert.Equal("command_result_missing", result.Problem?.Type);
+        Assert.Contains(nameof(NullReturningCountHandler), result.Problem?.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task SendAsync_HandlerReturnsNull_WrappingMiddlewareSeesTheFailureAsync()
+    {
+        var observer = new ResultObservingMiddleware();
+        using IHost host = CommandTestHost.Create(services =>
+        {
+            services.AddCommandHandler<Forget, NullReturningHandler>();
+            services.AddSingleton<IPipelineMiddleware<CommandContext>>(observer);
+        });
+
+        await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new Forget()));
+
+        Assert.Equal(OperationStatus.InternalServerError, observer.Seen?.Status);
+    }
+
+    private sealed record Forget : ICommand;
+
+    private sealed class NullReturningHandler : ICommandHandler<Forget>
+    {
+        public Task<OperationResult> HandleAsync(Forget command, CancellationToken cancellationToken)
+            => Task.FromResult<OperationResult>(null!);
+    }
+
+    private sealed record ForgetCount : ICommand<int>;
+
+    private sealed class NullReturningCountHandler : ICommandHandler<ForgetCount, int>
+    {
+        public Task<OperationResult<int>> HandleAsync(ForgetCount command, CancellationToken cancellationToken)
+            => Task.FromResult<OperationResult<int>>(null!);
+    }
+
+    // Reads the result after the router ran, the way a transaction middleware decides commit or rollback.
+    private sealed class ResultObservingMiddleware : IPipelineMiddleware<CommandContext>
+    {
+        public OperationResult? Seen { get; private set; }
+
+        public async Task InvokeAsync(CommandContext context, PipelineDelegate<CommandContext> next, CancellationToken cancellationToken = default)
+        {
+            ArgumentNullException.ThrowIfNull(context);
+            ArgumentNullException.ThrowIfNull(next);
+
+            await next(context, cancellationToken).ConfigureAwait(false);
+            Seen = context.Result;
+        }
     }
 
     private sealed record Touch : ICommand;

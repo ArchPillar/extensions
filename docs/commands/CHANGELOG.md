@@ -73,6 +73,12 @@ shifts that the type signatures alone don't reveal.
   back), and the caller gets a 500 `command_result_type_mismatch`.
   Failures of any shape pass through. The dispatcher's synthesized "no
   result" 500s are gone.
+- **A handler that returns `null` is a 500 `command_result_missing`**
+  whose detail names the handler and the method, written by the router so
+  the middlewares wrapping it see the failure (a transaction rolls back).
+  In an item-by-item batch the failure carries the item's `index`;
+  previously that path failed with a `NullReferenceException` and the
+  others blamed a middleware.
 - **An `OperationException` carrying a success is an unhandled
   exception** (a 500), instead of being returned as the result.
 - **An empty batch returns `Ok`**, or `Ok` with an empty list, without

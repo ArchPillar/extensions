@@ -328,7 +328,7 @@ problem type, so it reads differently from a handler failure:
 | Problem type | Cause |
 | --- | --- |
 | `command_handler_missing` | No command handler is registered for the command type. Your middlewares do not run, so no transaction is opened for it. When only a batch handler is registered, the detail says the command handler is still required. |
-| `command_result_missing` | A middleware returned without calling `next` and without setting `CommandContext.Result`. |
+| `command_result_missing` | A middleware returned without calling `next` and without setting `CommandContext.Result`, or a handler returned `null`; the detail names which. For an item of a batch the failure carries the item's `index`. |
 | `command_result_type_mismatch` | A middleware set `CommandContext.Result` to a success of the wrong type. The setter throws at once, so the middlewares wrapping it see an exception rather than a success: a transaction rolls back. |
 
 [Startup validation](#startup-validation) catches a registered handler that

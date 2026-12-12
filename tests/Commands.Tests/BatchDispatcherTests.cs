@@ -471,6 +471,45 @@ public class BatchDispatcherTests
         Assert.Empty(log.Handled);
     }
 
+    [Fact]
+    public async Task SendBatchAsync_ItemByItem_HandlerReturnsNull_ReturnsResultMissingWithIndexAsync()
+    {
+        var log = new OrderLog();
+        using IHost host = BuildOrderHost(log);
+
+        OperationResult result = await host.Services.DispatchAsync(dispatcher => dispatcher.SendBatchAsync<PlaceOrder>(
+            [new("c0"), new("c1") { HandlerReturnsNull = true }, new("c2")]));
+
+        Assert.Equal(OperationStatus.InternalServerError, result.Status);
+        Assert.Equal("command_result_missing", result.Problem?.Type);
+        Assert.Contains(nameof(PlaceOrderHandler), result.Problem?.Detail, StringComparison.Ordinal);
+        Assert.Equal(1, result.Problem?.Extensions?["index"]);
+        Assert.Equal(["c0", "c1"], log.Handled.Select(order => order.CustomerId));
+    }
+
+    [Fact]
+    public async Task SendBatchAsync_BatchHandlerReturnsNull_ReturnsResultMissingNamingTheHandlerAsync()
+    {
+        using IHost host = CommandTestHost.Create(s =>
+        {
+            s.AddCommandHandler<AddItem, AddItemHandler>();
+            s.AddBatchCommandHandler<AddItem, NullReturningBatchHandler>();
+        });
+
+        OperationResult result = await host.Services.DispatchAsync(dispatcher => dispatcher.SendBatchAsync<AddItem>([new("a"), new("b")]));
+
+        Assert.Equal(OperationStatus.InternalServerError, result.Status);
+        Assert.Equal("command_result_missing", result.Problem?.Type);
+        Assert.Contains(nameof(NullReturningBatchHandler), result.Problem?.Detail, StringComparison.Ordinal);
+        Assert.Contains("HandleBatchAsync", result.Problem?.Detail, StringComparison.Ordinal);
+    }
+
+    private sealed class NullReturningBatchHandler : IBatchCommandHandler<AddItem>
+    {
+        public Task<OperationResult> HandleBatchAsync(IReadOnlyList<AddItem> commands, CancellationToken cancellationToken)
+            => Task.FromResult<OperationResult>(null!);
+    }
+
     private static IHost BuildOrderHost(OrderLog log, Action<IServiceCollection>? configure = null)
     {
         return CommandTestHost.Create(services =>
@@ -490,6 +529,8 @@ public class BatchDispatcherTests
         public bool FailsToHandle { get; init; }
 
         public bool CancelsWhenHandled { get; init; }
+
+        public bool HandlerReturnsNull { get; init; }
     }
 
     private sealed class PlaceOrderHandler(OrderLog log) : CommandHandlerBase<PlaceOrder>
@@ -522,6 +563,11 @@ public class BatchDispatcherTests
             if (command.FailsToHandle)
             {
                 return Conflict(ConflictDetail);
+            }
+
+            if (command.HandlerReturnsNull)
+            {
+                return Task.FromResult<OperationResult>(null!);
             }
 
             return Created();
