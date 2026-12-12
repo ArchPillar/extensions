@@ -9,7 +9,10 @@ namespace ArchPillar.Extensions.Commands;
 /// <remarks>
 /// All <c>SendAsync</c> overloads return an <see cref="OperationResult"/> /
 /// <see cref="OperationResult{TValue}"/> — callers always await and observe
-/// the outcome.
+/// the outcome. <see cref="ValidateAsync"/> and
+/// <see cref="ValidateBatchAsync{TCommand}"/> ask whether a dispatch would be
+/// accepted: they run the same pipeline and the same validation, and stop
+/// before any handler handles the command.
 /// </remarks>
 public interface ICommandDispatcher
 {
@@ -119,4 +122,48 @@ public interface ICommandDispatcher
         IReadOnlyList<TCommand> commands,
         CancellationToken cancellationToken = default)
         where TCommand : class, ICommand<TResult>;
+
+    /// <summary>
+    /// Validates a command without handling it: the dispatch runs through the
+    /// pipeline like <c>SendAsync</c> and ends after the handler's
+    /// <c>ValidateAsync</c>.
+    /// </summary>
+    /// <param name="command">The command to validate.</param>
+    /// <param name="cancellationToken">Cancellation propagated to middleware and the validator.</param>
+    /// <returns>
+    /// <c>Ok</c> when the command is valid, otherwise the failure
+    /// <c>SendAsync</c> would return for it. The result is a plain
+    /// <see cref="OperationResult"/> whatever the command's result type.
+    /// </returns>
+    /// <remarks>
+    /// Your middlewares run, and see <see cref="CommandContext.IsValidateOnly"/>
+    /// set: a middleware that acts on a successful dispatch (commits, records,
+    /// publishes) checks it. A valid result is a snapshot: <c>SendAsync</c>
+    /// validates again, against the state at that time.
+    /// </remarks>
+    public Task<OperationResult> ValidateAsync(IDispatchable command, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Validates a batch without handling it, exactly as
+    /// <c>SendBatchAsync</c> validates it.
+    /// </summary>
+    /// <typeparam name="TCommand">The command type.</typeparam>
+    /// <param name="commands">The commands to validate.</param>
+    /// <param name="cancellationToken">Cancellation propagated to middleware and the validators.</param>
+    /// <returns>
+    /// <c>Ok</c> when the batch is valid, otherwise the validation failure
+    /// <c>SendBatchAsync</c> would return for it. The result is a plain
+    /// <see cref="OperationResult"/> whatever the command's result type.
+    /// </returns>
+    /// <remarks>
+    /// With an <see cref="IBatchCommandHandler{TCommand}"/> registered, its
+    /// <c>ValidateAsync</c> runs over the whole list; without one, every
+    /// item's <c>ValidateAsync</c> runs, with errors keyed by index
+    /// (<c>[2].field</c>). An empty batch returns <c>Ok</c> without running
+    /// your middlewares.
+    /// </remarks>
+    public Task<OperationResult> ValidateBatchAsync<TCommand>(
+        IReadOnlyList<TCommand> commands,
+        CancellationToken cancellationToken = default)
+        where TCommand : class, IDispatchable;
 }

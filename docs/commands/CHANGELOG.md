@@ -9,6 +9,14 @@ shifts that the type signatures alone don't reveal.
 
 ### Added
 
+- **Validate-only dispatch.** `ICommandDispatcher.ValidateAsync(IDispatchable)`
+  and `ValidateBatchAsync<TCommand>(IReadOnlyList<TCommand>)` run the same
+  pipeline and the same validation as `SendAsync` / `SendBatchAsync` and stop
+  before any handler handles the command: the failure the real dispatch would
+  return, or a plain `Ok`. `CommandContext.IsValidateOnly` tells middlewares;
+  one that acts on a successful dispatch (commit, audit, outbox, events)
+  checks it. The span carries `command.validate_only` = `true`. A custom
+  `ICommandDispatcher` implementation must add the two methods.
 - **`ArchPillar.Extensions.Commands.Testing`**, an add-on for your tests:
   `CommandTestHost.Create` (a real host with `AddCommands()` and scope
   validation), the `IServiceProvider.DispatchAsync` extension (one

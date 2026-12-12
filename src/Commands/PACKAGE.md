@@ -24,7 +24,7 @@ ambitions, and a hard line about runtime reflection.
 - **`ICommandHandler<TCommand>`** / **`ICommandHandler<TCommand, TResult>`** — implement them. Validation lives on the handler, intentionally.
 - **`IBatchCommandHandler<TCommand>`** — opt in to bulk processing for a command type.
 - **`CommandHandlerBase<TCommand>`** / **`CommandHandlerBase<TCommand, TResult>`** — optional base classes with status factories (`Ok`, `NotFound`, `Conflict`, …) and assert helpers (`EnsureFound`, `Ensure`, `EnsureAuthorized`).
-- **`ICommandDispatcher`** — `SendAsync` and `SendBatchAsync`, always returning an `OperationResult`.
+- **`ICommandDispatcher`** — `SendAsync` and `SendBatchAsync`, always returning an `OperationResult`; `ValidateAsync` and `ValidateBatchAsync` run the same validation without handling the command.
 - **Built-in middlewares** — telemetry, exceptions, and dispatch validation, which ends a dispatch with no handler or an empty batch before your middlewares run. They always run first. Validation is part of the terminal so user middlewares (transactions, locks, retry) wrap both validation and the handler. Wired by `AddCommands()`.
 - **Testing** — the `ArchPillar.Extensions.Commands.Testing` add-on gives your tests a real host, one dispatch per scope, and a recorder for command activities.
 

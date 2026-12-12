@@ -138,17 +138,17 @@ Validation often needs to check persisted state ("is this order still in cancell
 - A row read at validation time can be mutated before the handler's write, producing a TOCTOU race that turns a clean `OperationStatus.Conflict` into a generic 500 from a constraint violation.
 - Validation and the handler can read at different isolation levels, disagreeing about "the same operation."
 
-The router runs validation immediately before the handler, so any user-supplied wrapping middleware (transactions, unit-of-work, retry, distributed locks) is in scope for both halves. The trade-off: when validation fails the transaction was opened pointlessly. In practice that cost is rounding error compared to the cost of a TOCTOU bug, and `OperationException` short-circuits cleanly so the rollback path is fast. A dispatch that cannot run at all (no handler, empty batch) never reaches the transaction: dispatch validation ends it first.
+The router runs validation immediately before the handler, so any user-supplied wrapping middleware (transactions, unit-of-work, retry, distributed locks) is in scope for both halves. The trade-off: when validation fails the transaction was opened pointlessly. In practice that cost is rounding error compared to the cost of a TOCTOU bug, and `OperationException` short-circuits cleanly so the rollback path is fast. A dispatch that cannot run at all (no handler, empty batch) never reaches the transaction: dispatch validation ends it first. A validate-only dispatch writes nothing, so the documented transaction middleware lets it through without a transaction; its validation reads run outside one, which is fine for an answer that is a snapshot anyway.
 
 ## Dispatch validation
 
 `DispatchValidationMiddleware` validates the dispatch itself, not the command. On the way in:
 
 1. It looks up the command type's registration. None → the dispatch ends with a 500 `command_handler_missing`. When only a batch handler is registered, the detail says the batch handler is optional and names the command handler interface to register (`ICommandHandler<TCommand>` or `ICommandHandler<TCommand, TResult>`).
-2. An empty batch has nothing to run → the dispatch ends with `Ok`, or `Ok` with an empty list for a result-bearing command. Neither your middlewares nor any handler run; the span is still recorded.
+2. An empty batch has nothing to run → the dispatch ends with `Ok`, or `Ok` with an empty list for a result-bearing command (a plain `Ok` for a validate-only dispatch). Neither your middlewares nor any handler run; the span is still recorded.
 3. Otherwise it attaches the registration to the context and calls `next`.
 
-With the registration attached, `context.Result` checks every value it is given. A failure of any shape is accepted. A success whose type is not the command's result type (`OperationResult`, `OperationResult<TResult>`, or `OperationResult<IReadOnlyList<TResult>>` for a batch) makes the setter throw an `OperationException` carrying the 500 `command_result_type_mismatch` failure. The bug surfaces at the middleware that wrote it; the user middlewares wrapping it see an exception, not a success, so a transaction rolls back; the exception middleware turns it back into the failure for the caller. Only user middlewares can write such a value: the router's results are typed by the handler interfaces, and the built-in middlewares write failures or a correctly typed empty-batch result.
+With the registration attached, `context.Result` checks every value it is given. A failure of any shape is accepted. A success whose type is not the command's result type (`OperationResult`, `OperationResult<TResult>`, or `OperationResult<IReadOnlyList<TResult>>` for a batch) makes the setter throw an `OperationException` carrying the 500 `command_result_type_mismatch` failure. The bug surfaces at the middleware that wrote it; the user middlewares wrapping it see an exception, not a success, so a transaction rolls back; the exception middleware turns it back into the failure for the caller. Only user middlewares can write such a value: the router's results are typed by the handler interfaces, and the built-in middlewares write failures or a correctly typed empty-batch result. A [validate-only dispatch](#validate-only-dispatch) is exempt from the check: the router ends it with a plain `Ok` whatever the command's result type, and the caller receives a plain `OperationResult`.
 
 On the way out, a dispatch with no result (a middleware returned without calling `next` and without setting `context.Result`) gets a 500 `command_result_missing`.
 
@@ -193,6 +193,29 @@ Inside the router, two paths are chosen by registration:
 
   On full success the result's status is the one every item returned, or `Ok` when they differ; the result-bearing form carries every item's value in input order.
 
+## Validate-only dispatch
+
+```csharp
+Task<OperationResult> ValidateAsync(IDispatchable command, CancellationToken cancellationToken = default);
+Task<OperationResult> ValidateBatchAsync<TCommand>(IReadOnlyList<TCommand> commands, CancellationToken cancellationToken = default)
+    where TCommand : class, IDispatchable;
+```
+
+A validate-only dispatch asks whether a dispatch would be accepted. It is the same dispatch with `CommandContext.IsValidateOnly` set (`internal init`: middlewares read it, nothing outside the dispatcher sets it):
+
+- The whole pipeline runs — telemetry, exception handling, dispatch validation, your middlewares — because validators need the same ambient setup a real dispatch gives them (authentication, tenant, locks, exception mapping).
+- Dispatch validation is unchanged: a missing registration is the same 500 `command_handler_missing`; an empty batch ends with a plain `Ok` before your middlewares run.
+- The router validates exactly as for `SendAsync` / `SendBatchAsync` — the batch handler's `ValidateAsync`, or every item's with index-keyed errors — and ends there, with the validation failure or a plain `OperationResult.Ok()`. No `HandleAsync` / `HandleBatchAsync` runs.
+- The result is a plain `OperationResult` for every command shape: there is no value to carry. The `Result` setter's type check does not apply (see [Dispatch validation](#dispatch-validation)); a typed success a middleware sets is returned as it is.
+- One `ValidateAsync(IDispatchable)`, not an `ICommand` / `ICommand<TResult>` pair: both would return the same plain result.
+
+**Middlewares opt out by checking the flag.** A middleware that acts on a successful dispatch — commits a transaction, writes an audit record, stores an idempotency key, flushes an outbox, publishes events — checks `IsValidateOnly`, or it misfires on a validate-only `Ok`. The documented transaction middleware skips validate-only dispatches: nothing is written.
+
+Known limits:
+
+- A validate-only `Ok` is a snapshot. `SendAsync` validates again, and the state can change in between.
+- `Commands.Http` (future): the forwarding handler's `ValidateAsync` is a no-op because validation runs on the worker, so a validate-only dispatch of a forwarded command must reach the worker's validation. A design point for that package.
+
 ## Default DI registrations
 
 `AddCommands()` registers, with `TryAdd` so a second call changes nothing:
@@ -213,7 +236,7 @@ Calling Pipelines' `AddPipeline<CommandContext, …>()` after `AddCommands()` re
 
 ## Telemetry
 
-`CommandActivitySource.Name = "ArchPillar.Extensions.Commands"`. Activities are started by `CommandActivityMiddleware` on the Commands-owned `ActivitySource` so subscribers can opt in to command dispatches without also receiving every other pipeline's activities. The activity always carries `command.type` (the command's full type name; the tag name is the public constant `CommandActivitySource.CommandTypeTag`) and, in batch dispatches, `command.batch.size`. Failures are recorded back onto the activity: when the inner `ExceptionMiddleware` absorbs a throw, dispatch validation ends the dispatch, or the router writes a failure result, the activity middleware reads `context.Result` after the inner chain returns and marks the activity as `Error` with the failure detail (plus a `command.status` tag). A command dispatched from inside a handler gets its own activity, a child of the outer one. When no listener is attached the middleware is a zero-allocation pass-through.
+`CommandActivitySource.Name = "ArchPillar.Extensions.Commands"`. Activities are started by `CommandActivityMiddleware` on the Commands-owned `ActivitySource` so subscribers can opt in to command dispatches without also receiving every other pipeline's activities. The activity always carries `command.type` (the command's full type name; the tag name is the public constant `CommandActivitySource.CommandTypeTag`) and, in batch dispatches, `command.batch.size`; a validate-only dispatch adds `command.validate_only` = `true` (the span name is the same). Failures are recorded back onto the activity: when the inner `ExceptionMiddleware` absorbs a throw, dispatch validation ends the dispatch, or the router writes a failure result, the activity middleware reads `context.Result` after the inner chain returns and marks the activity as `Error` with the failure detail (plus a `command.status` tag). A command dispatched from inside a handler gets its own activity, a child of the outer one. When no listener is attached the middleware is a zero-allocation pass-through.
 
 ## Testing
 

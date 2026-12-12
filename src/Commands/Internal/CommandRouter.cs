@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using ArchPillar.Extensions.Commands.Validation;
 using ArchPillar.Extensions.Operations;
 using ArchPillar.Extensions.Pipelines;
@@ -8,7 +9,7 @@ namespace ArchPillar.Extensions.Commands.Internal;
 // The pipeline's terminal handler: runs the dispatch's command, or commands,
 // through their registration. Validation runs here, inside the user's
 // middlewares (typically a transaction), so validation reads and the handler's
-// writes see the same data.
+// writes see the same data. A validate-only dispatch ends after validation.
 internal sealed class CommandRouter(IServiceProvider services) : IPipelineHandler<CommandContext>
 {
     public async Task HandleAsync(CommandContext context, CancellationToken cancellationToken = default)
@@ -19,23 +20,35 @@ internal sealed class CommandRouter(IServiceProvider services) : IPipelineHandle
             ?? throw new UnreachableException("DispatchValidationMiddleware sets the registration before the router runs.");
 
         context.Result = context.BatchCommands is { } commands
-            ? await SendBatchAsync(registration, commands, context.Validation, cancellationToken).ConfigureAwait(false)
-            : await SendOneAsync(registration, context.Command!, context.Validation, cancellationToken).ConfigureAwait(false);
+            ? await SendBatchAsync(registration, commands, context, cancellationToken).ConfigureAwait(false)
+            : await SendOneAsync(registration, context.Command!, context, cancellationToken).ConfigureAwait(false);
+    }
+
+    // Validation ends the dispatch with its failure, or with Ok when the
+    // dispatch only validates; otherwise the handler runs.
+    private static bool EndsAfterValidation(CommandContext context, [NotNullWhen(true)] out OperationResult? result)
+    {
+        result = context.Validation.ToFailureResult();
+        if (result is null && context.IsValidateOnly)
+        {
+            result = OperationResult.Ok();
+        }
+
+        return result is not null;
     }
 
     private async Task<OperationResult> SendOneAsync(
         CommandRegistration registration,
         IDispatchable command,
-        IValidationContext validation,
+        CommandContext context,
         CancellationToken cancellationToken)
     {
         ICommandHandler handler = registration.ResolveHandler(services);
 
-        await registration.ValidateAsync(handler, command, validation, cancellationToken).ConfigureAwait(false);
-        OperationFailure? failure = validation.ToFailureResult();
-        if (failure is not null)
+        await registration.ValidateAsync(handler, command, context.Validation, cancellationToken).ConfigureAwait(false);
+        if (EndsAfterValidation(context, out OperationResult? result))
         {
-            return failure;
+            return result;
         }
 
         return await registration.HandleAsync(handler, command, cancellationToken).ConfigureAwait(false);
@@ -44,28 +57,27 @@ internal sealed class CommandRouter(IServiceProvider services) : IPipelineHandle
     private Task<OperationResult> SendBatchAsync(
         CommandRegistration registration,
         IReadOnlyList<IDispatchable> commands,
-        IValidationContext validation,
+        CommandContext context,
         CancellationToken cancellationToken)
     {
         ICommandHandler? batchHandler = registration.ResolveBatchHandler(services);
 
         return batchHandler is null
-            ? SendItemByItemAsync(registration, commands, validation, cancellationToken)
-            : SendToBatchHandlerAsync(registration, batchHandler, commands, validation, cancellationToken);
+            ? SendItemByItemAsync(registration, commands, context, cancellationToken)
+            : SendToBatchHandlerAsync(registration, batchHandler, commands, context, cancellationToken);
     }
 
     private static async Task<OperationResult> SendToBatchHandlerAsync(
         CommandRegistration registration,
         ICommandHandler batchHandler,
         IReadOnlyList<IDispatchable> commands,
-        IValidationContext validation,
+        CommandContext context,
         CancellationToken cancellationToken)
     {
-        await registration.ValidateBatchAsync(batchHandler, commands, validation, cancellationToken).ConfigureAwait(false);
-        OperationFailure? failure = validation.ToFailureResult();
-        if (failure is not null)
+        await registration.ValidateBatchAsync(batchHandler, commands, context.Validation, cancellationToken).ConfigureAwait(false);
+        if (EndsAfterValidation(context, out OperationResult? result))
         {
-            return failure;
+            return result;
         }
 
         return await registration.HandleBatchAsync(batchHandler, commands, cancellationToken).ConfigureAwait(false);
@@ -76,16 +88,15 @@ internal sealed class CommandRouter(IServiceProvider services) : IPipelineHandle
     private async Task<OperationResult> SendItemByItemAsync(
         CommandRegistration registration,
         IReadOnlyList<IDispatchable> commands,
-        IValidationContext validation,
+        CommandContext context,
         CancellationToken cancellationToken)
     {
         ICommandHandler handler = registration.ResolveHandler(services);
 
-        await ValidateItemsAsync(registration, handler, commands, validation, cancellationToken).ConfigureAwait(false);
-        OperationFailure? failure = validation.ToFailureResult();
-        if (failure is not null)
+        await ValidateItemsAsync(registration, handler, commands, context.Validation, cancellationToken).ConfigureAwait(false);
+        if (EndsAfterValidation(context, out OperationResult? result))
         {
-            return failure;
+            return result;
         }
 
         return await HandleItemsAsync(registration, handler, commands, cancellationToken).ConfigureAwait(false);

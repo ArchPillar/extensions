@@ -51,6 +51,23 @@ internal sealed class CommandDispatcher : ICommandDispatcher
         return result.WithResult<IReadOnlyList<TResult>>();
     }
 
+    public Task<OperationResult> ValidateAsync(IDispatchable command, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+
+        return RunAsync(new CommandContext(command) { IsValidateOnly = true }, cancellationToken);
+    }
+
+    public Task<OperationResult> ValidateBatchAsync<TCommand>(
+        IReadOnlyList<TCommand> commands,
+        CancellationToken cancellationToken = default)
+        where TCommand : class, IDispatchable
+    {
+        ArgumentNullException.ThrowIfNull(commands);
+
+        return RunAsync(new CommandContext(CopyBatch(commands), typeof(TCommand)) { IsValidateOnly = true }, cancellationToken);
+    }
+
     // Every dispatch ends with a result (DispatchValidationMiddleware fills in
     // a missing one), and CommandContext.Result rejects a success of the wrong
     // type where it is set, so the typed overloads only lift failures.

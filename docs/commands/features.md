@@ -183,6 +183,50 @@ precedence, so an authorization failure wins over a shape failure:
 > and the handler write, so they see the same transactional snapshot and there is
 > no TOCTOU window between "does this exist?" and "update it."
 
+## Validate without handling
+
+`ValidateAsync` and `ValidateBatchAsync` ask whether a dispatch would be accepted
+— a form checking its input before it submits, an API offering a dry run — with
+exactly the rules `SendAsync` applies. The dispatch runs through the same
+pipeline and stops after validation: the result is the failure `SendAsync` would
+return, or `Ok`. No handler handles the command, and the result is a plain
+`OperationResult` whatever the command's result type.
+
+```csharp
+OperationResult check = await dispatcher.ValidateAsync(new CreateNote(title, body), cancellationToken);
+if (check.IsFailure)
+{
+    // The status and problem SendAsync would return: 400 with field errors, 404, 409…
+    return Results.Json(check.Problem, statusCode: (int)check.Status);
+}
+
+OperationResult batchCheck = await dispatcher.ValidateBatchAsync(notes, cancellationToken);
+```
+
+A batch validates the way `SendBatchAsync` does: through the batch handler's
+`ValidateAsync` when one is registered, otherwise every item's, with errors keyed
+by index. An empty batch is `Ok`.
+
+Your middlewares run too, so authentication, tenant resolution and locks are in
+place for the validators, and `context.IsValidateOnly` tells them the dispatch
+only validates. **A middleware that acts on a successful dispatch — commits a
+transaction, writes an audit record, stores an idempotency key, publishes events —
+checks it**, or a validate-only `Ok` sets it off:
+
+```csharp
+public async Task InvokeAsync(CommandContext context, PipelineDelegate<CommandContext> next, CancellationToken cancellationToken)
+{
+    await next(context, cancellationToken);
+    if (context.Result is { IsSuccess: true } && !context.IsValidateOnly)
+    {
+        await outbox.FlushAsync(cancellationToken);
+    }
+}
+```
+
+A valid result is a snapshot: `SendAsync` validates again, against the state at
+that time.
+
 ## Cross-cutting middleware
 
 Cross-cutting concerns are middlewares on the shared `Pipeline<CommandContext>`,
@@ -223,7 +267,8 @@ distributed locks. When a middleware needs to target one command type, branch on
 than registering a separate pipeline. A retry middleware should retry on
 exceptions only: `CommandContext.Validation` belongs to the dispatch and keeps
 its errors across `next()` calls, and a validation failure is not transient
-anyway.
+anyway. A middleware that acts on success checks `context.IsValidateOnly`
+([Validate without handling](#validate-without-handling)).
 
 A transaction middleware is the most common one, and should usually be your
 *first* user middleware so its transaction wraps validation as well as the
@@ -396,7 +441,8 @@ for every dispatch on the Commands-owned `ActivitySource`
 source is owned by this library, subscribers can opt into command dispatches
 without also receiving every other pipeline's activities. Each activity is named
 `Commands.<CommandTypeName>` and carries a `command.type` tag (plus
-`command.batch.size` for batches). When the dispatch fails — the inner
+`command.batch.size` for batches, and `command.validate_only` = `true` for a
+[validate-only dispatch](#validate-without-handling)). When the dispatch fails — the inner
 `ExceptionMiddleware` absorbs a throw, the dispatch is
 [broken](#when-the-dispatch-itself-is-broken), or the router writes a failure —
 the activity is marked `Error` with the failure detail and a `command.status`

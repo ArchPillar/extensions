@@ -15,7 +15,7 @@ Demonstrates ArchPillar.Extensions.Commands behind HTTP endpoints in an ASP.NET 
 ```bash
 dotnet run --project samples/Commands/Commands.WebApiSample
 ```
-Starts a web server; `/` redirects to `/notes`. Hit `GET /notes` to list, `POST /notes` to create, `PUT /notes/{id}`, `POST /notes/{id}/archive`, `POST /notes/{id}/copy`, and `POST /notes/batch`. In Development the OpenAPI document is served at `/openapi/v1.json`.
+Starts a web server; `/` redirects to `/notes`. Hit `GET /notes` to list, `POST /notes` to create, `POST /notes/validate` to run the same checks without creating anything (204 or the problem), `PUT /notes/{id}`, `POST /notes/{id}/archive`, `POST /notes/{id}/copy`, and `POST /notes/batch`. In Development the OpenAPI document is served at `/openapi/v1.json`.
 
 ## Notes
 - The store is a SQLite in-memory database kept open for the app lifetime, so transactions are real (commits and rollbacks observable) and reset each run.

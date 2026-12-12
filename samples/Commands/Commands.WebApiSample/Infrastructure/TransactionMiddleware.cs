@@ -9,7 +9,8 @@ namespace Commands.WebApiSample.Infrastructure;
 /// Wraps every command dispatch in a database transaction: commits when the
 /// command produces a successful <c>OperationResult</c>, rolls back on any
 /// failure or thrown exception. Validation runs inside the router, so the
-/// transaction covers both the validation reads and the handler's writes.
+/// transaction covers both the validation reads and the handler's writes. A
+/// validate-only dispatch writes nothing and runs without a transaction.
 /// </summary>
 /// <remarks>
 /// A command dispatched from inside a handler runs in a savepoint of the outer
@@ -26,6 +27,12 @@ internal sealed class TransactionMiddleware(NotesDbContext context, ILogger<Tran
     {
         ArgumentNullException.ThrowIfNull(commandContext);
         ArgumentNullException.ThrowIfNull(next);
+
+        // A validate-only dispatch writes nothing: no transaction to commit.
+        if (commandContext.IsValidateOnly)
+        {
+            return next(commandContext, cancellationToken);
+        }
 
         IDbContextTransaction? outer = context.Database.CurrentTransaction;
         if (outer is null)

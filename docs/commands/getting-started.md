@@ -137,6 +137,8 @@ public sealed class OrdersEndpoints(ICommandDispatcher dispatcher)
 }
 ```
 
+To check a command without running it — a form validating before it submits — call `dispatcher.ValidateAsync(command)`: the same validation, the failure `SendAsync` would return or `Ok`, and no handler runs. See [Validate without handling](features.md#validate-without-handling).
+
 > The snippet above takes a `CreateOrder` directly to keep the walkthrough short. In production code, keep commands internal and map them from a wire-shape request DTO at the API boundary — see [`recommendations.md`](./recommendations.md) for the layered pattern.
 
 ## 6. Add a cross-cutting concern

@@ -1,14 +1,15 @@
 using ArchPillar.Extensions.Commands.Internal;
+using ArchPillar.Extensions.Operations;
 using ArchPillar.Extensions.Pipelines;
 
 namespace ArchPillar.Extensions.Commands.Middlewares;
 
 // Validates the dispatch itself, before any user middleware runs. On the way
 // in it finds the command's registration, or ends the dispatch: a missing
-// handler is a failure, an empty batch has nothing to run. Attaching the
-// registration makes CommandContext.Result reject a success of the wrong type
-// where it is set. On the way out it fails a dispatch that ended without a
-// result.
+// handler is a failure, an empty batch has nothing to run (Ok, plain when the
+// dispatch only validates). Attaching the registration makes
+// CommandContext.Result reject a success of the wrong type where it is set.
+// On the way out it fails a dispatch that ended without a result.
 internal sealed class DispatchValidationMiddleware(CommandRegistry registry) : IPipelineMiddleware<CommandContext>
 {
     public async Task InvokeAsync(
@@ -27,7 +28,7 @@ internal sealed class DispatchValidationMiddleware(CommandRegistry registry) : I
 
         if (context.BatchCommands is { Count: 0 })
         {
-            context.Result = registration.ComposeBatchResult([]);
+            context.Result = context.IsValidateOnly ? OperationResult.Ok() : registration.ComposeBatchResult([]);
             return;
         }
 

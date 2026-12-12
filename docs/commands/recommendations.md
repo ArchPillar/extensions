@@ -181,6 +181,12 @@ internal sealed class TransactionMiddleware(NotesDbContext context) : IPipelineM
         PipelineDelegate<CommandContext> next,
         CancellationToken cancellationToken)
     {
+        // A validate-only dispatch writes nothing: no transaction to commit.
+        if (commandContext.IsValidateOnly)
+        {
+            return next(commandContext, cancellationToken);
+        }
+
         IDbContextTransaction? outer = context.Database.CurrentTransaction;
         if (outer is null)
         {
@@ -273,6 +279,14 @@ practice that cost is rounding error compared to the cost of a TOCTOU bug,
 and `OperationException` short-circuits cleanly so the rollback path stays
 fast. A dispatch that cannot run at all — no handler registered, or an empty
 batch — ends before your middlewares, so it never opens one.
+
+The first check lets a [validate-only dispatch](./features.md#validate-without-handling)
+through without a transaction: it writes nothing, and its answer is a snapshot
+anyway (`SendAsync` validates again). Any middleware of yours that acts on a
+successful dispatch — audit, idempotency record, outbox, events — needs the same
+check, or a validate-only `Ok` sets it off. A retry middleware re-running a
+validate-only dispatch follows the same rule as any other: validation errors
+accumulate on the dispatch's context across `next()` calls.
 
 ## Validate against persisted state in `ValidateAsync`
 

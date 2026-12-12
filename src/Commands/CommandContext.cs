@@ -55,6 +55,17 @@ public sealed class CommandContext : IPipelineContext
     /// <summary><c>true</c> when this context represents a batch dispatch.</summary>
     public bool IsBatch => BatchCommands is not null;
 
+    /// <summary>
+    /// <c>true</c> when the dispatch only validates
+    /// (<see cref="ICommandDispatcher.ValidateAsync"/>,
+    /// <see cref="ICommandDispatcher.ValidateBatchAsync{TCommand}"/>): the
+    /// router runs the command's validation and ends with its failure or
+    /// <c>Ok</c>; no handler handles the command. A middleware that acts on a
+    /// successful dispatch — commits a transaction, records, publishes —
+    /// checks this flag.
+    /// </summary>
+    public bool IsValidateOnly { get; internal init; }
+
     /// <summary>The runtime type of the dispatched command (the element type when batch).</summary>
     public Type CommandType { get; }
 
@@ -76,12 +87,13 @@ public sealed class CommandContext : IPipelineContext
     public IValidationContext Validation { get; }
 
     /// <summary>
-    /// The outcome of the dispatch. In single mode it carries the per-command
-    /// outcome. In batch mode it carries the batch handler's return value, or,
-    /// without a batch handler, the validation failure, the first item's
-    /// handler failure (with an <c>index</c> extension), or the result
-    /// composed from every item (the typed list of values for a result-bearing
-    /// command). The dispatcher reads this slot after
+    /// The outcome of the dispatch. A validate-only dispatch carries the
+    /// validation failure or <c>Ok</c>. In single mode it carries the
+    /// per-command outcome. In batch mode it carries the batch handler's
+    /// return value, or, without a batch handler, the validation failure, the
+    /// first item's handler failure (with an <c>index</c> extension), or the
+    /// result composed from every item (the typed list of values for a
+    /// result-bearing command). The dispatcher reads this slot after
     /// <see cref="Pipeline{T}.ExecuteAsync"/> completes; wrapping
     /// middlewares (transaction commit/rollback, retry) can branch on it.
     /// </summary>
@@ -95,6 +107,13 @@ public sealed class CommandContext : IPipelineContext
     /// rolls back), and the caller gets a 500 with problem type
     /// <c>command_result_type_mismatch</c>. A dispatch that ends with no
     /// result fails with a 500 <c>command_result_missing</c>.
+    /// <para>
+    /// A validate-only dispatch (<see cref="IsValidateOnly"/>) accepts any
+    /// result: it ends with the router's plain <c>Ok</c> even for a
+    /// result-bearing command, and returns to the caller as an
+    /// <see cref="OperationResult"/>. A typed success a middleware sets there
+    /// is returned as it is.
+    /// </para>
     /// </remarks>
     /// <exception cref="OperationException">
     /// Thrown when the value is a success whose type is not the command's
@@ -105,7 +124,7 @@ public sealed class CommandContext : IPipelineContext
         get;
         set
         {
-            if (value is not null && Registration is { } registration && !registration.IsExpectedResult(value, IsBatch))
+            if (value is not null && !IsValidateOnly && Registration is { } registration && !registration.IsExpectedResult(value, IsBatch))
             {
                 throw new OperationException(DispatchFailures.ResultTypeMismatch(
                     CommandType,
@@ -138,6 +157,11 @@ public sealed class CommandContext : IPipelineContext
         if (BatchCommands is not null)
         {
             activity.SetTag("command.batch.size", BatchCommands.Count);
+        }
+
+        if (IsValidateOnly)
+        {
+            activity.SetTag("command.validate_only", true);
         }
     }
 }

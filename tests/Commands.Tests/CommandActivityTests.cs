@@ -22,6 +22,21 @@ public class CommandActivityTests
     }
 
     [Fact]
+    public async Task ValidateAsync_TagsTheSpanValidateOnlyAsync()
+    {
+        using var recorder = new CommandActivityRecorder();
+        using IHost host = CommandTestHost.Create(services => services.AddCommandHandler<TelemetryProbe, TelemetryProbeHandler>());
+
+        await host.Services.DispatchAsync(dispatcher => dispatcher.ValidateAsync(new TelemetryProbe()));
+        await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new TelemetryProbe()));
+
+        IReadOnlyList<Activity> activities = recorder.For<TelemetryProbe>();
+        Assert.Equal(2, activities.Count);
+        Assert.True(activities[0].GetTagItem("command.validate_only") is true);
+        Assert.Null(activities[1].GetTagItem("command.validate_only"));
+    }
+
+    [Fact]
     public async Task Dispatch_NoListener_IsPassThroughAsync()
     {
         using IHost host = CommandTestHost.Create(services => services.AddCommandHandler<TelemetryProbe, TelemetryProbeHandler>());
