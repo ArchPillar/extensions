@@ -35,6 +35,11 @@ Activity activity = Assert.Single(recorder.For<CreateOrder>());
 Assert.Equal(ActivityStatusCode.Error, activity.Status);
 ```
 
+The host registers logging, which Commands' telemetry requires. To assert on the
+telemetry's log lines, add `AddFakeLogging()` from
+`Microsoft.Extensions.Diagnostics.Testing` and filter by the
+`CommandTelemetry.Name` category.
+
 The package depends on `Microsoft.Extensions.Hosting` at runtime.
 
 ## Documentation

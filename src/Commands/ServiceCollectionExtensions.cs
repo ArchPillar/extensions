@@ -27,8 +27,14 @@ public static class ServiceCollectionExtensions
     /// before your middlewares run when the command has no handler (a 500 with
     /// problem type <c>command_handler_missing</c>), turns an exception into a
     /// failure, and fails a dispatch that ends without a result or with a
-    /// success of the wrong type. An empty batch never enters the pipeline: the dispatcher
-    /// returns <c>NotModified</c> for it.
+    /// success of the wrong type. An empty batch never enters the pipeline:
+    /// the dispatcher returns <c>NotModified</c> for it.
+    /// <para>
+    /// Telemetry requires logging: an
+    /// <see cref="Microsoft.Extensions.Logging.ILoggerFactory"/> must be
+    /// registered. A host registers one; on a bare
+    /// <see cref="IServiceCollection"/>, call <c>AddLogging()</c>.
+    /// </para>
     /// </remarks>
     /// <param name="services">The service collection.</param>
     /// <returns>The service collection, for chaining.</returns>
@@ -38,13 +44,13 @@ public static class ServiceCollectionExtensions
 
         services.TryAddSingleton<CommandRegistry>();
         services.TryAddScoped<ICommandDispatcher, CommandDispatcher>();
-        services.TryAddSingleton<CommandActivityMiddleware>();
+        services.TryAddSingleton<CommandTelemetryMiddleware>();
         services.TryAddSingleton<DispatchValidationMiddleware>();
         services.TryAddScoped<CommandRouter>();
         services.TryAddScoped(static services => new Pipeline<CommandContext>(
             services.GetRequiredService<CommandRouter>(),
             [
-                services.GetRequiredService<CommandActivityMiddleware>(),
+                services.GetRequiredService<CommandTelemetryMiddleware>(),
                 services.GetRequiredService<DispatchValidationMiddleware>(),
                 .. services.GetServices<IPipelineMiddleware<CommandContext>>(),
             ]));

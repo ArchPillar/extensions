@@ -4,9 +4,10 @@ namespace ArchPillar.Extensions.Commands;
 
 /// <summary>
 /// The names Commands' telemetry uses. <see cref="Name"/> names the
-/// <see cref="ActivitySource"/> every dispatch's span is started on;
-/// subscribers (OpenTelemetry, a raw <see cref="ActivityListener"/>) reference
-/// it to activate tracing. The tag names are the ones a span carries.
+/// <see cref="ActivitySource"/> every dispatch's span is started on and the
+/// logger category of every dispatch's log lines; subscribers (OpenTelemetry,
+/// a raw <see cref="ActivityListener"/>) reference it to activate tracing. The
+/// tag names are the ones a span carries.
 /// </summary>
 /// <example>
 /// With OpenTelemetry:
@@ -19,8 +20,9 @@ namespace ArchPillar.Extensions.Commands;
 public static class CommandTelemetry
 {
     /// <summary>
-    /// The name of the <see cref="ActivitySource"/> used by the command
-    /// pipeline.
+    /// The name of Commands' telemetry: the <see cref="ActivitySource"/> the
+    /// dispatch spans are started on, and the category of the dispatch log
+    /// lines.
     /// </summary>
     public const string Name = "ArchPillar.Extensions.Commands";
 

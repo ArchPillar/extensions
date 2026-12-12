@@ -146,21 +146,23 @@ To check a command without running it — a form validating before it submits �
 Cross-cutting concerns are middlewares on the shared `Pipeline<CommandContext>` — there's no second mechanism to learn:
 
 ```csharp
-public sealed class FailureLoggingMiddleware(ILogger<FailureLoggingMiddleware> logger)
+public sealed class RejectionLoggingMiddleware(ILogger<RejectionLoggingMiddleware> logger)
     : IPipelineMiddleware<CommandContext>
 {
     public async Task InvokeAsync(CommandContext context, PipelineDelegate<CommandContext> next, CancellationToken cancellationToken)
     {
         await next(context, cancellationToken);
-        if (context.Result is { IsFailure: true } failure)
+        if (context.Result is { } result && result.Status.IsClientError())
         {
-            logger.LogWarning("{Command} failed with {Status}", context.CommandType.Name, failure.Status);
+            logger.LogInformation("{Command} was rejected with {Status}", context.CommandType.Name, result.Status);
         }
     }
 }
 
-services.AddPipelineMiddleware<CommandContext, FailureLoggingMiddleware>();
+services.AddPipelineMiddleware<CommandContext, RejectionLoggingMiddleware>();
 ```
+
+It logs rejections (4xx) only: the built-in telemetry already logs server errors with their exception (step 8).
 
 The middleware you will most likely write next is a database transaction. It has to cope with a handler that dispatches another command, so take the ready-made one in [`recommendations.md`](./recommendations.md#register-a-transaction-middleware-as-your-first-user-middleware): it begins a transaction only when none is active and gives a nested dispatch a savepoint.
 
@@ -209,7 +211,7 @@ builder.Services.AddOpenTelemetry().WithTracing(b => b
     .AddOtlpExporter());
 ```
 
-Every dispatch becomes an `Activity` named `Commands.<CommandTypeName>` with a `command.type` tag.
+Every dispatch becomes an `Activity` named `Commands.<CommandTypeName>` with a `command.type` tag. It is also logged in the `ArchPillar.Extensions.Commands` category: a Debug line per dispatch with its status and elapsed time, and an Error line, with the exception, for every server error. Telemetry needs logging registered; every host has it, and a bare `ServiceCollection` calls `AddLogging()`.
 
 ## 9. Validate handlers at startup (optional)
 

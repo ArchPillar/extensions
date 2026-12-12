@@ -31,6 +31,12 @@ shifts that the type signatures alone don't reveal.
   validation), the `IServiceProvider.DispatchAsync` extension (one
   dispatch per scope), and `CommandActivityRecorder` (command activities,
   filtered by command type). Depends on `Microsoft.Extensions.Hosting`.
+- **Command logs.** The telemetry middleware logs every dispatch in the
+  `ArchPillar.Extensions.Commands` category through source-generated
+  `[LoggerMessage]` methods: event 1 `DispatchEnded` (Debug: command type,
+  dispatch kind, elapsed milliseconds, status) for every dispatch, and
+  event 2 `DispatchFailed` (Error, with the result's exception) for a 5xx.
+  The stack trace of an exception turned into a 500 is now logged.
 - **Tag-name constants on `CommandTelemetry`**: `CommandTypeTag`
   (`"command.type"`, the full name of the command's runtime type, on every
   dispatch's span), `StatusTag` (`"command.status"`), `BatchSizeTag`
@@ -39,6 +45,10 @@ shifts that the type signatures alone don't reveal.
 
 ### Breaking changes
 
+- **`AddCommands()` requires logging.** The telemetry middleware needs an
+  `ILoggerFactory` from the container. Every host registers one; a bare
+  `ServiceCollection` must call `AddLogging()`, or `ValidateOnBuild` fails
+  naming `ILoggerFactory` (without it, the first dispatch fails).
 - **`CommandActivitySource` is now `CommandTelemetry`.** It names all of
   Commands' telemetry; `Name` is unchanged (`"ArchPillar.Extensions.Commands"`),
   so `AddSource(CommandTelemetry.Name)` subscribes to the same spans.
@@ -70,7 +80,8 @@ shifts that the type signatures alone don't reveal.
   composes its result in the router, so the per-item results are no
   longer exposed on the context.
 - **The built-in middlewares are internal, and there are two.**
-  `CommandActivityMiddleware` is internal, and `ExceptionMiddleware` is
+  The telemetry middleware (`CommandTelemetryMiddleware`, formerly the
+  public `CommandActivityMiddleware`) is internal, and `ExceptionMiddleware` is
   gone: dispatch validation now turns exceptions into results.
   `AddCommands()` composes the pipeline itself: the
   built-in middlewares run first whatever the registration order, then
@@ -219,6 +230,15 @@ shifts that the type signatures alone don't reveal.
 
 ### Telemetry
 
+- **The telemetry middleware always observes.** It used to pass through
+  when no listener was attached; it now always awaits the pipeline, since it
+  also logs. On a handler that awaits, that is one more suspended async step
+  when nothing listens.
+- **A result that carries an exception adds an `exception` event to the
+  span** (type, message, stack trace). An exception that escapes the
+  dispatch — its own cancellation — still records the event and the `Error`
+  status, now through `Activity.AddException`, without the deprecated
+  `exception.escaped` tag.
 - **The span name is built once per command type.** It used to be built on
   every dispatch, even with no listener attached, so the documented
   zero-allocation pass-through allocated the name (64–72 B per dispatch).

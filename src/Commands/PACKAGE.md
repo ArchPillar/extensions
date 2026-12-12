@@ -69,8 +69,11 @@ return Results.Json(result.Problem, statusCode: (int)result.Status);
 
 ## Telemetry
 
-`AddCommands()` registers `CommandActivityMiddleware` automatically.
-Subscribe via OpenTelemetry to capture every dispatch:
+`AddCommands()` registers the built-in telemetry: a span for every dispatch and
+log lines, both under `CommandTelemetry.Name` (`ArchPillar.Extensions.Commands`).
+It requires logging (`ILoggerFactory`), which every host registers; on a bare
+`ServiceCollection`, call `AddLogging()`. Subscribe via OpenTelemetry to capture
+every dispatch:
 
 ```csharp
 builder.Services.AddOpenTelemetry().WithTracing(b => b
@@ -78,7 +81,8 @@ builder.Services.AddOpenTelemetry().WithTracing(b => b
     .AddOtlpExporter());
 ```
 
-When no listener is attached the middleware is a zero-allocation pass-through.
+Every dispatch logs a Debug line with its status and elapsed time; a server
+error (5xx) logs an Error line with its exception.
 
 ## Documentation
 

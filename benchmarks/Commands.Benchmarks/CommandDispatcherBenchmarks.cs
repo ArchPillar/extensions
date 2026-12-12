@@ -20,6 +20,7 @@ public class CommandDispatcherBenchmarks
     public void Setup()
     {
         var services = new ServiceCollection();
+        services.AddLogging();
         services.AddCommands();
         services.AddCommandHandler<NoopCommand, NoopHandler>();
         services.AddCommandHandler<NoopValueCommand, int, NoopValueHandler>();

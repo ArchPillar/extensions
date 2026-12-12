@@ -26,6 +26,7 @@ public class CommandPipelineBenchmarks
     public void Setup()
     {
         var services = new ServiceCollection();
+        services.AddLogging();
         services.AddCommands();
         services.AddCommandHandler<NoopValueCommand, int, NoopValueHandler>();
         for (var i = 0; i < Middlewares; i++)

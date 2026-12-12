@@ -6,6 +6,7 @@ using ArchPillar.Extensions.Operations;
 using ArchPillar.Extensions.Pipelines;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 
 namespace ArchPillar.Extensions.Commands;
 
@@ -174,6 +175,17 @@ public class ServiceCollectionExtensionsTests
 
         // No handlers — nothing to validate, but the call should succeed.
         host.Services.ValidateCommandRegistrations();
+    }
+
+    [Fact]
+    public void AddCommands_WithoutLogging_FailsToBuildNamingTheLoggerFactory()
+    {
+        var services = new ServiceCollection();
+        services.AddCommands();
+
+        AggregateException exception = Assert.Throws<AggregateException>(() => services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true }));
+
+        Assert.Contains(nameof(ILoggerFactory), exception.Message);
     }
 
     [Fact]

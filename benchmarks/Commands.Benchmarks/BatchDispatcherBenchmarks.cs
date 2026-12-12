@@ -24,6 +24,7 @@ public class BatchDispatcherBenchmarks
     public void Setup()
     {
         var fanOut = new ServiceCollection();
+        fanOut.AddLogging();
         fanOut.AddCommands();
         fanOut.AddCommandHandler<NoopCommand, NoopHandler>();
         fanOut.AddCommandHandler<NoopValueCommand, int, NoopValueHandler>();
@@ -32,6 +33,7 @@ public class BatchDispatcherBenchmarks
         _fanOutDispatcher = _fanOutScope.ServiceProvider.GetRequiredService<ICommandDispatcher>();
 
         var batch = new ServiceCollection();
+        batch.AddLogging();
         batch.AddCommands();
         batch.AddCommandHandler<NoopCommand, NoopHandler>();
         batch.AddBatchCommandHandler<NoopCommand, NoopBatchHandler>();

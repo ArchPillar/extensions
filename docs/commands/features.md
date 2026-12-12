@@ -272,10 +272,11 @@ validation and the handler.
 
 ```csharp
 using ArchPillar.Extensions.Commands;
+using ArchPillar.Extensions.Operations;
 using ArchPillar.Extensions.Pipelines;
 using Microsoft.Extensions.Logging;
 
-public sealed class FailureLoggingMiddleware(ILogger<FailureLoggingMiddleware> logger)
+public sealed class RejectionLoggingMiddleware(ILogger<RejectionLoggingMiddleware> logger)
     : IPipelineMiddleware<CommandContext>
 {
     public async Task InvokeAsync(
@@ -284,15 +285,18 @@ public sealed class FailureLoggingMiddleware(ILogger<FailureLoggingMiddleware> l
         CancellationToken cancellationToken)
     {
         await next(context, cancellationToken);
-        if (context.Result is { IsFailure: true } failure)
+        if (context.Result is { } result && result.Status.IsClientError())
         {
-            logger.LogWarning("{Command} failed with {Status}", context.CommandType.Name, failure.Status);
+            logger.LogInformation("{Command} was rejected with {Status}", context.CommandType.Name, result.Status);
         }
     }
 }
 
-services.AddPipelineMiddleware<CommandContext, FailureLoggingMiddleware>();
+services.AddPipelineMiddleware<CommandContext, RejectionLoggingMiddleware>();
 ```
+
+It logs only rejections (4xx): the built-in [telemetry](#telemetry) already logs
+every server error with its exception.
 
 The same pattern covers logging, authorization, idempotency, retry, and
 distributed locks. When a middleware needs to target one command type, branch on
@@ -477,20 +481,32 @@ OperationResult<IReadOnlyList<Guid>> result = await dispatcher.SendBatchAsync<Cr
 
 ## Telemetry
 
-`AddCommands()` registers `CommandActivityMiddleware`, which starts an `Activity`
-for every dispatch on the Commands-owned `ActivitySource`
-(`CommandTelemetry.Name == "ArchPillar.Extensions.Commands"`). Because the
-source is owned by this library, subscribers can opt into command dispatches
-without also receiving every other pipeline's activities. Each activity is named
-after the command's runtime type, `Commands.<CommandTypeName>`, and carries a
-`command.type` tag with its full name (plus
-`command.batch.size` for batches, and `command.validate_only` = `true` for a
-[validate-only dispatch](#validate-without-handling)). When the dispatch fails — dispatch
-validation absorbs a throw, the dispatch is
-[broken](#when-the-dispatch-itself-is-broken), or the router writes a failure —
-the activity is marked `Error` with the failure detail and a `command.status`
-tag. A command dispatched from inside a handler gets its own activity, a child
-of the outer one.
+`AddCommands()` registers the built-in telemetry middleware. It observes every
+dispatch under one name, `CommandTelemetry.Name`
+(`"ArchPillar.Extensions.Commands"`): a span on the Commands-owned
+`ActivitySource`, and log lines in that logger category. It runs first, so it
+sees every dispatch's final result, and it never changes it.
+
+Telemetry requires logging: `AddCommands()` needs an `ILoggerFactory` in the
+container. Every host registers one. On a bare `ServiceCollection` (a
+benchmark, say), call `services.AddLogging()`; otherwise building the provider
+with `ValidateOnBuild` fails, naming `ILoggerFactory`.
+
+### Traces
+
+Because the source is owned by this library, subscribers can opt into command
+dispatches without also receiving every other pipeline's activities. Each
+activity is named after the command's runtime type, `Commands.<CommandTypeName>`,
+and carries a `command.type` tag with its full name (plus `command.batch.size`
+for batches, and `command.validate_only` = `true` for a
+[validate-only dispatch](#validate-without-handling)); the tag names are
+constants on `CommandTelemetry`. When the dispatch fails — dispatch validation
+absorbs a throw, the dispatch is [broken](#when-the-dispatch-itself-is-broken),
+or the router writes a failure — the activity is marked `Error` with the
+failure detail and a `command.status` tag. A failure that carries an exception
+also gets an `exception` event with its type, message and stack trace. A
+command dispatched from inside a handler gets its own activity, a child of the
+outer one.
 
 ```csharp
 builder.Services.AddOpenTelemetry().WithTracing(tracing => tracing
@@ -498,14 +514,40 @@ builder.Services.AddOpenTelemetry().WithTracing(tracing => tracing
     .AddOtlpExporter());
 ```
 
-> When no listener is attached the middleware is a zero-allocation pass-through,
-> so leaving it registered in production costs nothing until something subscribes.
+### Logs
+
+The middleware logs through source-generated `[LoggerMessage]` methods, so a
+disabled level costs one check and no formatting.
+
+| Event | Level | When | Message |
+| --- | --- | --- | --- |
+| 1 `DispatchEnded` | Debug | Every dispatch | `Dispatched {CommandType} ({DispatchKind}) in {ElapsedMilliseconds} ms: {Status}` |
+| 2 `DispatchFailed` | Error | A 5xx result | `Dispatching {CommandType} failed with {Status}: {Detail}`, with the result's exception |
+
+`DispatchKind` is `command`, `batch`, `validation` or `batch validation`. A
+4xx result — a validation failure, a not-found — is a business outcome, so it
+gets only the Debug line. A server error is logged once, here, with the
+exception that dispatch validation turned into the result, so the stack trace
+survives the conversion to a 500. A cancelled dispatch is not an outcome and
+logs nothing.
+
+To see the Debug lines for Commands alone, set its category's level:
+
+```json
+{
+  "Logging": {
+    "LogLevel": {
+      "ArchPillar.Extensions.Commands": "Debug"
+    }
+  }
+}
+```
 
 ## Cancellation
 
 A `CancellationToken` flows through every middleware and into the handler.
 Cancelling the dispatch is not converted into a result: the
-`OperationCanceledException` propagates unchanged through the exception middleware
+`OperationCanceledException` propagates unchanged through dispatch validation
 so the host can observe the cancellation rather than seeing a synthesized failure.
 An `OperationCanceledException` the dispatch did not ask for — an `HttpClient`
 timeout inside the handler — is a 500, like any unhandled exception. A batch without a batch
@@ -589,7 +631,7 @@ using ArchPillar.Extensions.Commands.Testing;
 using IHost host = CommandTestHost.Create(services =>
 {
     services.AddCommandHandler<CreateOrder, Guid, CreateOrderHandler>();
-    services.AddPipelineMiddleware<CommandContext, FailureLoggingMiddleware>();
+    services.AddPipelineMiddleware<CommandContext, RejectionLoggingMiddleware>();
 });
 
 OperationResult<Guid> result = await host.Services.DispatchAsync(

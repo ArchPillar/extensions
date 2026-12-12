@@ -423,8 +423,8 @@ at all still fails at dispatch, with a 500 whose problem type is
 ## Subscribe to telemetry from one source
 
 Every dispatch produces an `Activity` on `CommandTelemetry.Name`
-(`"ArchPillar.Extensions.Commands"`). When no listener is attached, the
-middleware is a zero-allocation pass-through.
+(`"ArchPillar.Extensions.Commands"`), and log lines in the logger category of
+the same name.
 
 ```csharp
 builder.Services.AddOpenTelemetry().WithTracing(tracing => tracing
@@ -436,6 +436,10 @@ Each activity is named `Commands.<CommandTypeName>` and carries a
 `command.type` tag with the full type name. Combine with the equivalent
 `PipelineActivitySource` subscription if you also use bare pipelines for
 non-command workflows.
+
+Don't add a middleware that logs every failed dispatch: the built-in telemetry
+already logs each server error at Error, with its exception. Log rejections
+(4xx) yourself if you want them above Debug.
 
 ## Don't reach into the result for happy-path values
 

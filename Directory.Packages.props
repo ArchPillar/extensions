@@ -46,7 +46,9 @@
         <PackageVersion Include="Microsoft.Extensions.Localization.Abstractions" Version="10.0.16" />
         <PackageVersion Include="Microsoft.Extensions.Hosting" Version="10.0.16" />
         <PackageVersion Include="Microsoft.Extensions.Logging" Version="10.0.16" />
+        <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.16" />
         <PackageVersion Include="Microsoft.Extensions.Logging.Console" Version="10.0.16" />
+        <PackageVersion Include="Microsoft.Extensions.Diagnostics.Testing" Version="10.11.1" />
         <!-- Upgrades for the NuGet security audit (NU1903). -->
         <PackageVersion Include="SQLitePCLRaw.lib.e_sqlite3" Version="2.1.14" />
         <PackageVersion Include="Microsoft.OpenApi" Version="2.13.1" />

@@ -90,7 +90,7 @@ return Results.Json(result.Problem, statusCode: (int)result.Status);
 | [Cross-cutting middleware](features.md#cross-cutting-middleware) | Transactions, logging, authorization, retry as `IPipelineMiddleware<CommandContext>` on the shared pipeline. |
 | [Result transport and exceptions](features.md#result-transport-and-exceptions) | Return or throw failures; the exception middleware unwraps `OperationException` and turns other throws into 500s. A broken dispatch (no handler, no result) is a 500 with its own problem type. |
 | [Batch handling](features.md#batch-handling) | `SendBatchAsync` with an optional `IBatchCommandHandler` for atomic bulk writes; without one, every item is validated before any is handled, with errors keyed by item index. |
-| [Telemetry](features.md#telemetry) | An `Activity` per dispatch on the Commands-owned `ActivitySource`; zero-allocation when unsubscribed. |
+| [Telemetry](features.md#telemetry) | A span and log lines for every dispatch, under one name (`CommandTelemetry.Name`); server errors are logged with their exception. |
 | [Cancellation](features.md#cancellation) | `CancellationToken` flows through every middleware and handler; cancellation propagates unchanged. |
 | [DI registration](features.md#di-registration) | `AddCommands()` + explicit `AddCommandHandler<...>()`; built-in middlewares always first, handlers looked up on first dispatch, optional startup validation. |
 | [Testing](features.md#testing) | The `Commands.Testing` add-on: a real test host, one dispatch per scope, and a recorder for command activities. |
