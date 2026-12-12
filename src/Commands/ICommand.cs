@@ -6,11 +6,11 @@ namespace ArchPillar.Extensions.Commands;
 /// so callers can observe the outcome.
 /// </summary>
 /// <remarks>
-/// A command type is registered against exactly one
+/// A command type is one command with one handler, an
 /// <see cref="ICommandHandler{TCommand}"/>. Cross-cutting concerns are layered
 /// as middlewares on the shared command pipeline.
 /// </remarks>
-public interface ICommand : IRequest
+public interface ICommand : IDispatchable
 {
 }
 
@@ -21,9 +21,10 @@ public interface ICommand : IRequest
 /// </summary>
 /// <typeparam name="TResult">The payload type on success.</typeparam>
 /// <remarks>
-/// A command type is registered against exactly one
-/// <see cref="ICommandHandler{TCommand, TResult}"/>.
+/// A command type is one command with one handler, an
+/// <see cref="ICommandHandler{TCommand, TResult}"/>. <typeparamref name="TResult"/>
+/// is invariant: a caller asks for exactly the result type the handler returns.
 /// </remarks>
-public interface ICommand<out TResult> : IRequest
+public interface ICommand<TResult> : IDispatchable
 {
 }

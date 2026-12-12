@@ -18,7 +18,7 @@ Foundational types for the rest of the family. Ships `OperationResult` / `Operat
 
 ### [ArchPillar.Extensions.Commands](docs/commands/)
 
-A small, in-process command dispatcher built on Pipelines and Primitives. `ICommand` and `ICommand<TResult>` flow through a single shared `Pipeline<CommandContext>`; cross-cutting concerns (transactions, logging, authorization) plug in as middlewares. Validation lives on the handler (`[CallerArgumentExpression]` auto-captures field names) and runs inside the pipeline so any user-supplied transactional middleware wraps both validation and execution. AOT/trim-safe, no runtime reflection at dispatch.
+A small, in-process command dispatcher built on Pipelines and Primitives. `ICommand` and `ICommand<TResult>` flow through a single shared `Pipeline<CommandContext>`; cross-cutting concerns (transactions, logging, authorization) plug in as middlewares. Validation lives on the handler (`[CallerArgumentExpression]` auto-captures field names) and runs inside the pipeline so any user-supplied transactional middleware wraps both validation and execution. AOT/trim-safe, no runtime reflection at dispatch. The `ArchPillar.Extensions.Commands.Testing` add-on gives your tests a real host, one dispatch per scope, and a recorder for command activities.
 
 ### [ArchPillar.Extensions.Principal](docs/principal/)
 
@@ -38,6 +38,7 @@ A user-interface translation library. Translatable strings are written once at t
 │   ├── Primitives/                        # OperationResult / OperationProblem family
 │   ├── Primitives.EntityFrameworkCore/    # Opt-in EF Core add-on for Primitives
 │   ├── Commands/                          # In-process command dispatcher
+│   ├── Commands.Testing/                  # Test host, dispatch and activity helpers for Commands
 │   ├── Principal/                         # Scoped acting principal + serializer
 │   ├── Principal.AspNetCore/              # Opt-in ASP.NET Core add-on for Principal
 │   ├── Localization/                      # Translation runtime + bundled analyzer/generator/tooling

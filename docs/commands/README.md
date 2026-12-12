@@ -86,12 +86,14 @@ return Results.Json(result.Problem, statusCode: (int)result.Status);
 | [Command dispatch](features.md#command-dispatch) | `ICommand` / `ICommand<TResult>` through `ICommandDispatcher.SendAsync`, always returning an `OperationResult`. |
 | [Handlers](features.md#handlers) | One handler per command via `ICommandHandler<TCommand>[, TResult]`, with optional `CommandHandlerBase` status factories and assert helpers. |
 | [Validation](features.md#validation) | Handler-side `ValidateAsync` with composable helpers, `[CallerArgumentExpression]` field capture, and automatic status precedence. |
+| [Validate without handling](features.md#validate-without-handling) | `ICommandDispatcher.ValidateAsync` / `ValidateBatchAsync` run the same pipeline and validation as a real dispatch and stop before the handler: the failure `SendAsync` would return, or `Ok`. |
 | [Cross-cutting middleware](features.md#cross-cutting-middleware) | Transactions, logging, authorization, retry as `IPipelineMiddleware<CommandContext>` on the shared pipeline. |
-| [Result transport and exceptions](features.md#result-transport-and-exceptions) | Return or throw failures; the exception middleware unwraps `OperationException` and synthesizes 500s. |
-| [Batch handling](features.md#batch-handling) | `SendBatchAsync` with an optional `IBatchCommandHandler` for atomic bulk writes. |
+| [Result transport and exceptions](features.md#result-transport-and-exceptions) | Return or throw failures; the exception middleware unwraps `OperationException` and turns other throws into 500s. A broken dispatch (no handler, no result) is a 500 with its own problem type. |
+| [Batch handling](features.md#batch-handling) | `SendBatchAsync` with an optional `IBatchCommandHandler` for atomic bulk writes; without one, every item is validated before any is handled, with errors keyed by item index. |
 | [Telemetry](features.md#telemetry) | An `Activity` per dispatch on the Commands-owned `ActivitySource`; zero-allocation when unsubscribed. |
 | [Cancellation](features.md#cancellation) | `CancellationToken` flows through every middleware and handler; cancellation propagates unchanged. |
-| [DI registration](features.md#di-registration) | `AddCommands()` + explicit `AddCommandHandler<...>()`; lazy routing and optional startup validation. |
+| [DI registration](features.md#di-registration) | `AddCommands()` + explicit `AddCommandHandler<...>()`; built-in middlewares always first, handlers looked up on first dispatch, optional startup validation. |
+| [Testing](features.md#testing) | The `Commands.Testing` add-on: a real test host, one dispatch per scope, and a recorder for command activities. |
 
 ## Documentation
 
@@ -103,4 +105,4 @@ return Results.Json(result.Problem, statusCode: (int)result.Status);
 ## Samples
 
 - [samples/Commands/Commands.HostSample](../../samples/Commands/Commands.HostSample/) — a `Microsoft.Extensions.Hosting` console app dispatching a result-bearing and a no-result command, with validation, the `throw OperationResult` path, telemetry, and an optional batch handler.
-- [samples/Commands/Commands.WebApiSample](../../samples/Commands/Commands.WebApiSample/) — an ASP.NET Core Minimal-API Notes service with EF Core (SQLite in-memory), a `TransactionMiddleware`, batching, and telemetry wired up.
+- [samples/Commands/Commands.WebApiSample](../../samples/Commands/Commands.WebApiSample/) — an ASP.NET Core Minimal-API Notes service with EF Core (SQLite in-memory), a nested-safe `TransactionMiddleware` with a nested dispatch, batching, and telemetry wired up.

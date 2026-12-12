@@ -34,8 +34,33 @@ public sealed class OrdersService(ICommandDispatcher dispatcher)
 
 `ICommand` is for commands with no payload to return; `ICommand<TResult>` for the
 ones that produce a value (a new identifier, a projection of the written entity).
-Internally both extend the `IRequest` marker, which is plumbing — you never
-implement `IRequest` directly.
+Internally both extend the `IDispatchable` marker, which is plumbing — you
+never implement `IDispatchable` directly, but any command can be held as one.
+
+### Dispatching a command known only at runtime
+
+A job runner or a queue consumer holds commands it deserialized without knowing
+their types at compile time. `SendAsync(IDispatchable)` dispatches any command by
+its runtime type: the same handler, validation and pipeline as a typed call.
+
+```csharp
+public sealed class JobRunner(ICommandDispatcher dispatcher)
+{
+    public async Task<bool> RunAsync(IDispatchable job, CancellationToken cancellationToken)
+    {
+        OperationResult result = await dispatcher.SendAsync(job, cancellationToken);
+        return result.IsSuccess;
+    }
+}
+```
+
+The result is untyped; for a command that produces a value it is still the
+handler's `OperationResult<TResult>`. When the type is known at the call,
+`SendAsync<TResult>` returns the value typed. A command is looked up by its
+exact runtime type, so a record derived from `CreateOrder` is a different
+command: without its own handler it fails as
+[`command_handler_missing`](#when-the-dispatch-itself-is-broken). Seal your
+command types.
 
 > Reads do not belong here. This is a write-only dispatcher: queries, list
 > endpoints, and search stay out of the pipeline where they are cheap. See
@@ -78,7 +103,7 @@ needs — a `DbContext`, a repository, the current-user accessor.
 Implementing the interface directly works, but the optional
 `CommandHandlerBase<TCommand>` / `CommandHandlerBase<TCommand, TResult>` base
 classes remove the boilerplate. They ship status factories
-(`Ok`, `Created`, `Accepted`, `NoContent`, `NotFound`, `Conflict`,
+(`Ok`, `Created`, `Accepted`, `NoContent`, `NotModified`, `NotFound`, `Conflict`,
 `Unauthorized`, `Forbidden`, `BadRequest`) and assert helpers (`EnsureFound`,
 `Ensure`, `EnsureAuthorized`, `EnsureNoConflict`) in the spirit of ASP.NET Core's
 `ControllerBase`. They also leave `ValidateAsync` abstract, so the subclass is
@@ -132,8 +157,8 @@ checks chain — and each carries its own default `OperationStatus`:
 | --- | --- | --- | --- |
 | `NotNull` / `NotEmpty` / `NotBlank` | `BadRequest` | yes | shape checks |
 | `Range` / `MaxLength` / `MinLength` / `Matches` | `BadRequest` | yes | shape; populate `Extensions` (`min`/`max`/`actual`/`length`/`pattern`) |
-| `Exists<T>` | `NotFound` | no (top-level) | emits a non-field error so `Problem.Title`/`Detail` carry the message |
-| `Authenticate` | `Unauthorized` | — (top-level) | captures the rule expression |
+| `Exists<T>` | `NotFound` | no (top-level) | a non-field error; alone, its message is the problem's `Type`/`Detail` |
+| `Authenticate` | `Unauthorized` | — (top-level) | |
 | `Authorize` | `Forbidden` | — (top-level) | |
 | `Conflict` | `Conflict` | — (top-level) | |
 | `Must` | `BadRequest` | optional | escape hatch |
@@ -170,12 +195,20 @@ validation.NotEmpty(command.Customer, field: "customer");    // field => "custom
 
 ### Status precedence
 
-Different errors can fire in one pass. The boundary picks the top-level status by
-precedence, so an authorization failure wins over a shape failure:
+Different errors can fire in one pass. The failure takes one status, by one rule:
+**`401` and `403` win; otherwise the smallest status wins.** The order you record
+the errors in does not matter. The problem body follows the errors:
 
-```text
-401 Unauthorized > 403 Forbidden > 404 NotFound > 409 Conflict > 412 PreconditionFailed > 400 BadRequest > 422 UnprocessableEntity
-```
+| Errors recorded | Status | Problem |
+| --- | --- | --- |
+| One error | its status | its type and detail; listed under its field when it has one |
+| A `401` or `403` among others | `401` / `403` | the access error alone — the caller learns nothing about the input or the entity |
+| Several errors | the smallest | type `validation`, "One or more validation errors occurred.", every error in `errors` by field (`""` for errors without one) |
+
+So a blank title on a note that does not exist is a `400` listing both errors;
+the same request from a caller who may not edit the note is a `403` and nothing
+else. A validation error's status is a failure status: recording one below `400`
+throws `ArgumentException`.
 
 > Validation runs *inside the router*, immediately before the handler. That
 > placement is deliberate: any user middleware that wraps the dispatch (a
@@ -183,50 +216,103 @@ precedence, so an authorization failure wins over a shape failure:
 > and the handler write, so they see the same transactional snapshot and there is
 > no TOCTOU window between "does this exist?" and "update it."
 
+## Validate without handling
+
+`ValidateAsync` and `ValidateBatchAsync` ask whether a dispatch would be accepted
+— a form checking its input before it submits, an API offering a dry run — with
+exactly the rules `SendAsync` applies. The dispatch runs through the same
+pipeline and stops after validation: the result is the failure `SendAsync` would
+return, or `Ok`. No handler handles the command, and the result is a plain
+`OperationResult` whatever the command's result type.
+
+```csharp
+OperationResult check = await dispatcher.ValidateAsync(new CreateNote(title, body), cancellationToken);
+if (check.IsFailure)
+{
+    // The status and problem SendAsync would return: 400 with field errors, 404, 409…
+    return Results.Json(check.Problem, statusCode: (int)check.Status);
+}
+
+OperationResult batchCheck = await dispatcher.ValidateBatchAsync(notes, cancellationToken);
+```
+
+A batch validates the way `SendBatchAsync` does: through the batch handler's
+`ValidateAsync` when one is registered, otherwise every item's, with errors keyed
+by index. An empty batch is valid: `Ok`, without a handler lookup.
+
+Your middlewares run too, so authentication, tenant resolution and locks are in
+place for the validators, and `context.IsValidateOnly` tells them the dispatch
+only validates. **A middleware that acts on a successful dispatch — commits a
+transaction, writes an audit record, stores an idempotency key, publishes events —
+checks it**, or a validate-only `Ok` sets it off:
+
+```csharp
+public async Task InvokeAsync(CommandContext context, PipelineDelegate<CommandContext> next, CancellationToken cancellationToken)
+{
+    await next(context, cancellationToken);
+    if (context.Result is { IsSuccess: true } && !context.IsValidateOnly)
+    {
+        await outbox.FlushAsync(cancellationToken);
+    }
+}
+```
+
+A valid result is a snapshot: `SendAsync` validates again, against the state at
+that time.
+
 ## Cross-cutting middleware
 
 Cross-cutting concerns are middlewares on the shared `Pipeline<CommandContext>`,
 the same `IPipelineMiddleware<T>` contract from
 [`ArchPillar.Extensions.Pipelines`](../pipelines/) — there is no second mechanism
-to learn. A middleware written once applies to every command. Register it after
-`AddCommands()` and it appends to the chain, wrapping the router (and therefore
-both validation and the handler).
+to learn. A middleware written once applies to every command. Your middlewares
+run after the built-in ones, in the order you register them — before or after
+`AddCommands()` makes no difference — and wrap the router, and therefore both
+validation and the handler.
 
 ```csharp
 using ArchPillar.Extensions.Commands;
 using ArchPillar.Extensions.Pipelines;
+using Microsoft.Extensions.Logging;
 
-public sealed class TransactionMiddleware(OrderContext context) : IPipelineMiddleware<CommandContext>
+public sealed class FailureLoggingMiddleware(ILogger<FailureLoggingMiddleware> logger)
+    : IPipelineMiddleware<CommandContext>
 {
     public async Task InvokeAsync(
-        CommandContext commandContext,
+        CommandContext context,
         PipelineDelegate<CommandContext> next,
         CancellationToken cancellationToken)
     {
-        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
-        await next(commandContext, cancellationToken);
-        if (commandContext.Result is { IsSuccess: true })
+        await next(context, cancellationToken);
+        if (context.Result is { IsFailure: true } failure)
         {
-            await transaction.CommitAsync(cancellationToken);
-        }
-        else
-        {
-            await transaction.RollbackAsync(cancellationToken);
+            logger.LogWarning("{Command} failed with {Status}", context.CommandType.Name, failure.Status);
         }
     }
 }
 
-services.AddPipelineMiddleware<CommandContext, TransactionMiddleware>();
+services.AddPipelineMiddleware<CommandContext, FailureLoggingMiddleware>();
 ```
 
 The same pattern covers logging, authorization, idempotency, retry, and
 distributed locks. When a middleware needs to target one command type, branch on
-`commandContext.CommandType` or `commandContext.Command is CreateOrder` rather
-than registering a separate pipeline.
+`context.CommandType` or `context.Command is CreateOrder` rather
+than registering a separate pipeline. A retry middleware should retry on
+exceptions only: `CommandContext.Validation` belongs to the dispatch and keeps
+its errors across `next()` calls, and a validation failure is not transient
+anyway. A middleware that acts on success checks `context.IsValidateOnly`
+([Validate without handling](#validate-without-handling)).
 
-> Order matters. A transaction middleware should usually be your *first* user
-> middleware so its transaction wraps validation as well as the handler — see
-> [`recommendations.md`](./recommendations.md).
+A transaction middleware is the most common one, and should usually be your
+*first* user middleware so its transaction wraps validation as well as the
+handler. It also has to cope with a handler that dispatches another command:
+[`recommendations.md`](./recommendations.md#register-a-transaction-middleware-as-your-first-user-middleware)
+has one that begins a transaction only when none is active and gives a nested
+dispatch a savepoint.
+
+> Register command middlewares with `AddPipelineMiddleware<CommandContext, TMiddleware>()`.
+> Calling the Pipelines `AddPipeline<CommandContext, …>()` after `AddCommands()`
+> replaces the command pipeline and drops the built-in middlewares.
 
 ## Result transport and exceptions
 
@@ -234,12 +320,15 @@ A handler can either `return` a failure or `throw` it; both produce the same
 outcome to the caller. The built-in `ExceptionMiddleware` (registered by
 `AddCommands()`) turns a throw into an `OperationResult`:
 
-- An `OperationException` — what `EnsureFound`, `Ensure`, and
-  `throw OperationResult.NotFound(...)` raise — yields its carried result, with
-  the `Problem` body intact.
-- An `OperationCanceledException` is re-thrown unchanged so the host can react.
-- Any other exception becomes `OperationResult.Failed(ex)` (status 500, the
-  exception captured, `Problem.Detail` set to its message).
+- An `OperationException` carrying a failure — what `EnsureFound`, `Ensure`,
+  `Unwrap()`, and `throw OperationResult.NotFound(...)` raise — yields that
+  failure, with the `Problem` body intact. It may come from a result of another
+  type (a nested dispatch's `OperationResult<TOther>`); the caller still gets its
+  status and problem.
+- An `OperationCanceledException` from cancelling the dispatch is re-thrown unchanged so the host can react. One the dispatch did not ask for — an `HttpClient` timeout inside the handler — is a 500 like any other unhandled exception.
+- Any other exception, or an `OperationException` carrying a success, becomes
+  `OperationResult.Failed(ex)` (status 500, the exception captured,
+  `Problem.Detail` set to its message).
 
 ```csharp
 public override async Task<OperationResult> HandleAsync(ArchiveNote command, CancellationToken cancellationToken)
@@ -258,9 +347,27 @@ public override async Task<OperationResult> HandleAsync(ArchiveNote command, Can
 }
 ```
 
-The dispatcher reads `CommandContext.Result` once the pipeline completes. If the
-slot is still `null` (a middleware short-circuited without producing a result),
-the dispatcher synthesizes a 500 rather than returning nothing.
+A middleware can end a dispatch early by setting `CommandContext.Result` and not
+calling `next`. Any failure is accepted. A success must have the command's result
+type — `OperationResult<Guid>` for an `ICommand<Guid>` — because that is what the
+caller receives.
+
+### When the dispatch itself is broken
+
+A built-in dispatch validation middleware runs before your middlewares and
+checks the dispatch, not the command. A broken dispatch is a 500 with its own
+problem type, so it reads differently from a handler failure:
+
+| Problem type | Cause |
+| --- | --- |
+| `command_handler_missing` | No command handler is registered for the command type. Your middlewares do not run, so no transaction is opened for it. When only a batch handler is registered, the detail says the command handler is still required. |
+| `command_result_missing` | A middleware returned without calling `next` and without setting `CommandContext.Result`, or a handler returned `null`; the detail names which. For an item of a batch the failure carries the item's `index`. |
+| `command_result_type_mismatch` | A middleware set `CommandContext.Result` to a success of the wrong type. The setter throws at once, so the middlewares wrapping it see an exception rather than a success: a transaction rolls back. |
+
+[Startup validation](#startup-validation) catches a registered handler that
+cannot be constructed, or a batch handler without its command handler, before
+the first dispatch. A command type that was never registered is invisible to it
+and surfaces only at dispatch, as `command_handler_missing`.
 
 ## Batch handling
 
@@ -270,7 +377,21 @@ a call to an external API that takes arrays — opt into batching with
 produced its results, or it produced a single failure that aborted it. The entire
 batch flows through the pipeline as a **single dispatch**, so a transaction
 middleware commits or rolls back the whole group atomically and the activity
-records `command.batch.size` once.
+records `command.batch.size` once. `SendBatchAsync` copies your list before the
+dispatch starts, so changing the list afterwards cannot affect it; a `null` item
+throws `ArgumentNullException`.
+
+A batch carries one command type: the type its items share at runtime. A list of
+`IDispatchable` (queued jobs, say) dispatches like a typed list, with an untyped
+result as for [`SendAsync(IDispatchable)`](#dispatching-a-command-known-only-at-runtime).
+Items of different types throw `ArgumentException` at the call.
+
+An empty batch changes nothing: it returns `NotModified` (with an empty list for
+the result-bearing form) before any handler lookup, so it needs no handler, also
+for an empty list of `IDispatchable`. No middleware runs and no span is recorded.
+The untyped `SendBatchAsync` answers a plain `NotModified` even for a
+result-bearing command, since no handler ran; use `SendBatchAsync<TCommand,
+TResult>` when you want the typed empty list.
 
 There are two ways the router processes a batch, chosen by registration.
 
@@ -329,14 +450,20 @@ OperationResult<IReadOnlyList<Guid>> result = await dispatcher.SendBatchAsync<Cr
 
 ### Without a batch handler
 
-If no batch handler is registered, `SendBatchAsync` still works: the router
-iterates the input list internally, running the per-command
-`ICommandHandler<TCommand>` for each item — validation, then handler — to
-completion before moving on. The loop bails on the first failure (validation *or*
-handler) and surfaces it verbatim. On full success the result-bearing form
-composes the `IReadOnlyList<TResult>` payload from the per-item outcomes; the
-no-result form returns success. Items already processed are not rolled back unless
-your wrapping middleware does it.
+If no batch handler is registered, `SendBatchAsync` still works: the router runs
+the per-command `ICommandHandler<TCommand>` for each item, in two passes.
+
+1. **Every item is validated first.** Each item's errors come back keyed by its
+   index — `[1].command.Customer`, or `[1]` for an error with no field — and each
+   item's validator sees only its own errors. Any error stops the batch before an
+   item is handled, so an invalid item changes nothing.
+2. **Then every item is handled.** Handling stops at the first failure, which
+   carries an `index` extension in its `Problem` naming the failed item. Items
+   already handled are not rolled back unless your wrapping middleware does it.
+
+On full success the status is the one every item returned (`Created` when every
+item created something), or `Ok` when they differ. The result-bearing form
+carries every item's value in input order.
 
 ```csharp
 // No CreateOrderBatchHandler registered — the router fans out per item.
@@ -355,10 +482,15 @@ for every dispatch on the Commands-owned `ActivitySource`
 (`CommandActivitySource.Name == "ArchPillar.Extensions.Commands"`). Because the
 source is owned by this library, subscribers can opt into command dispatches
 without also receiving every other pipeline's activities. Each activity is named
-`Commands.<CommandTypeName>` and carries a `command.type` tag (plus
-`command.batch.size` for batches). When the dispatch fails — the inner
-`ExceptionMiddleware` absorbs a throw or the router writes a failure — the
-activity is marked `Error` with the failure detail and a `command.status` tag.
+after the command's runtime type, `Commands.<CommandTypeName>`, and carries a
+`command.type` tag with its full name (plus
+`command.batch.size` for batches, and `command.validate_only` = `true` for a
+[validate-only dispatch](#validate-without-handling)). When the dispatch fails — the inner
+`ExceptionMiddleware` absorbs a throw, the dispatch is
+[broken](#when-the-dispatch-itself-is-broken), or the router writes a failure —
+the activity is marked `Error` with the failure detail and a `command.status`
+tag. A command dispatched from inside a handler gets its own activity, a child
+of the outer one.
 
 ```csharp
 builder.Services.AddOpenTelemetry().WithTracing(tracing => tracing
@@ -372,9 +504,13 @@ builder.Services.AddOpenTelemetry().WithTracing(tracing => tracing
 ## Cancellation
 
 A `CancellationToken` flows through every middleware and into the handler.
-Cancellation is not converted into a result: an `OperationCanceledException`
-propagates unchanged through the exception middleware so the host can observe the
-cancellation rather than seeing a synthesized failure.
+Cancelling the dispatch is not converted into a result: the
+`OperationCanceledException` propagates unchanged through the exception middleware
+so the host can observe the cancellation rather than seeing a synthesized failure.
+An `OperationCanceledException` the dispatch did not ask for — an `HttpClient`
+timeout inside the handler — is a 500, like any unhandled exception. A batch without a batch
+handler checks the token before validating and before handling each item, so a
+cancelled batch stops before its next item.
 
 ```csharp
 public async Task<OperationResult> HandleAsync(CancelOrder command, CancellationToken cancellationToken)
@@ -389,13 +525,13 @@ public async Task<OperationResult> HandleAsync(CancelOrder command, Cancellation
 
 ## DI registration
 
-`AddCommands()` registers the dispatcher, the shared `Pipeline<CommandContext>`
-(via the Pipelines `AddPipeline<...>()` API), the `CommandRouter` terminal
-handler, and the two built-in middlewares. Each handler is then registered
-explicitly — there is no assembly scanning, no `MakeGenericMethod`, and no source
-generator, which keeps the library AOT/trim-safe. Every
-`AddCommandHandler<TCommand, THandler>` captures its generic type parameters at
-the registration site in a static delegate.
+`AddCommands()` registers the dispatcher, the `CommandRouter` terminal handler,
+the three built-in middlewares (telemetry, exceptions, dispatch validation), and
+the shared `Pipeline<CommandContext>`, composed with the built-ins first. Calling
+it twice changes nothing. Each handler is then registered explicitly — there is
+no assembly scanning, no `MakeGenericMethod`, and no source generator, which
+keeps the library AOT/trim-safe. Every `AddCommandHandler<TCommand, THandler>`
+closes its generic types at the registration site in a typed registration.
 
 ```csharp
 using ArchPillar.Extensions.Commands;
@@ -408,16 +544,27 @@ services.AddBatchCommandHandler<CreateOrder, Guid, CreateOrderBatchHandler>();  
 ```
 
 Handlers default to a `Scoped` lifetime; pass a `ServiceLifetime` to override.
-Routing is lazy — a command type's descriptor is resolved on first dispatch and
-then cached, so host startup stays proportional to commands actually used.
+A command type's registration is looked up on first dispatch and then cached, so
+host startup stays proportional to commands actually used. Registering a command
+type twice is allowed: the last registration wins, as it does for services. A
+batch handler is optional, but needs the command handler for the same command
+type.
+
+A command type is one command with one handler, so it implements exactly one of
+`ICommand` and `ICommand<TResult>`. `AddCommandHandler` throws
+`InvalidOperationException` for a type that implements two, naming them; split
+it into separate command types.
 
 ### Startup validation
 
-Routing is lazy, so a missing or unresolvable handler surfaces on first dispatch
-by default. To surface it at startup instead, call
-`ValidateCommandRegistrations()` on the built provider. It creates a scope and
-resolves every registered handler, throwing `InvalidOperationException` naming the
-first command whose handler cannot be constructed.
+By default a registered handler that cannot be constructed surfaces on first
+dispatch. To surface it at startup instead, call `ValidateCommandRegistrations()`
+on the built provider. It fails when a batch handler is registered without its
+command handler, then creates a scope and resolves every registered command
+handler and batch handler, throwing `InvalidOperationException` naming the first
+command whose handler cannot be constructed. It checks only what you registered:
+a command type you never registered still fails at dispatch, with
+`command_handler_missing`.
 
 ```csharp
 WebApplication app = builder.Build();
@@ -427,3 +574,44 @@ await app.RunAsync();
 
 Leave it off for fast development cycles; turn it on once a service has more than a
 handful of commands.
+
+## Testing
+
+The `ArchPillar.Extensions.Commands.Testing` add-on runs your handlers and
+middlewares the way production does: on a real host, through the real pipeline,
+one dispatch per scope. It works with any test framework, and depends on
+`Microsoft.Extensions.Hosting`.
+
+```csharp
+using ArchPillar.Extensions.Commands.Testing;
+
+using IHost host = CommandTestHost.Create(services =>
+{
+    services.AddCommandHandler<CreateOrder, Guid, CreateOrderHandler>();
+    services.AddPipelineMiddleware<CommandContext, FailureLoggingMiddleware>();
+});
+
+OperationResult<Guid> result = await host.Services.DispatchAsync(
+    dispatcher => dispatcher.SendAsync(new CreateOrder("alice", 3)));
+```
+
+- `CommandTestHost.Create` calls `AddCommands()`, then your registrations, and
+  builds with scope and build validation of the service provider turned on: a
+  singleton that captures a scoped service fails when the host is built.
+- `DispatchAsync` extends `IServiceProvider`, so it works on a test host's
+  `Services` and on `WebApplicationFactory.Services` alike. Each call runs in a
+  fresh scope.
+- `CommandActivityRecorder` records the command activities that stop while it
+  is alive. `For<TCommand>()` returns those of one command type, matched by the
+  full type name in the `CommandActivitySource.CommandTypeTag` tag, so tests
+  running in parallel, or a same-named command in another class, don't
+  interfere.
+
+```csharp
+using var recorder = new CommandActivityRecorder();
+
+await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new CreateOrder("", 0)));
+
+Activity activity = Assert.Single(recorder.For<CreateOrder>());
+Assert.Equal(ActivityStatusCode.Error, activity.Status);
+```

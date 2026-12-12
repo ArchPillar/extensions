@@ -1,14 +1,142 @@
 using System.Diagnostics;
+using ArchPillar.Extensions.Commands.Testing;
 using ArchPillar.Extensions.Commands.Validation;
 using ArchPillar.Extensions.Operations;
-using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 
 namespace ArchPillar.Extensions.Commands;
 
 public class CommandActivityTests
 {
-    // Uniquely-named so other tests dispatching CancelOrder / CreateOrder /
-    // AddItem in parallel don't add their activities to the listener buffer.
+    [Fact]
+    public async Task Dispatch_WithListener_StartsActivityForCommandAsync()
+    {
+        using var recorder = new CommandActivityRecorder();
+        using IHost host = CommandTestHost.Create(services => services.AddCommandHandler<TelemetryProbe, TelemetryProbeHandler>());
+
+        await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new TelemetryProbe()));
+
+        Activity activity = Assert.Single(recorder.For<TelemetryProbe>());
+        Assert.Equal("Commands.TelemetryProbe", activity.DisplayName);
+        Assert.Equal(typeof(TelemetryProbe).FullName, activity.GetTagItem(CommandActivitySource.CommandTypeTag));
+    }
+
+    [Fact]
+    public async Task ValidateAsync_TagsTheSpanValidateOnlyAsync()
+    {
+        using var recorder = new CommandActivityRecorder();
+        using IHost host = CommandTestHost.Create(services => services.AddCommandHandler<TelemetryProbe, TelemetryProbeHandler>());
+
+        await host.Services.DispatchAsync(dispatcher => dispatcher.ValidateAsync(new TelemetryProbe()));
+        await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new TelemetryProbe()));
+
+        IReadOnlyList<Activity> activities = recorder.For<TelemetryProbe>();
+        Assert.Equal(2, activities.Count);
+        Assert.True(activities[0].GetTagItem("command.validate_only") is true);
+        Assert.Null(activities[1].GetTagItem("command.validate_only"));
+    }
+
+    [Fact]
+    public async Task SendBatchAsync_DispatchableList_NamesTheSpanAfterTheItemsTypeAsync()
+    {
+        using var recorder = new CommandActivityRecorder();
+        using IHost host = CommandTestHost.Create(services => services.AddCommandHandler<TelemetryProbe, TelemetryProbeHandler>());
+        IReadOnlyList<IDispatchable> probes = [new TelemetryProbe(), new TelemetryProbe()];
+
+        await host.Services.DispatchAsync(dispatcher => dispatcher.SendBatchAsync(probes));
+
+        Activity activity = Assert.Single(recorder.For<TelemetryProbe>());
+        Assert.Equal("Commands.TelemetryProbe", activity.DisplayName);
+    }
+
+    [Fact]
+    public async Task SendAsync_TwoDispatches_ReuseTheSpanNameAsync()
+    {
+        using var recorder = new CommandActivityRecorder();
+        using IHost host = CommandTestHost.Create(services => services.AddCommandHandler<TelemetryProbe, TelemetryProbeHandler>());
+
+        await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new TelemetryProbe()));
+        await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new TelemetryProbe()));
+
+        IReadOnlyList<Activity> activities = recorder.For<TelemetryProbe>();
+        Assert.Equal(2, activities.Count);
+        Assert.Equal("Commands.TelemetryProbe", activities[0].OperationName);
+        Assert.Same(activities[0].OperationName, activities[1].OperationName);
+    }
+
+    [Fact]
+    public async Task SendAsync_MissingHandler_RecordsAnErrorSpanNamedAfterTheCommandAsync()
+    {
+        using var recorder = new CommandActivityRecorder();
+        using IHost host = CommandTestHost.Create(_ => { });
+
+        await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new TelemetryProbe()));
+
+        Activity activity = Assert.Single(recorder.For<TelemetryProbe>());
+        Assert.Equal("Commands.TelemetryProbe", activity.DisplayName);
+        Assert.Equal(ActivityStatusCode.Error, activity.Status);
+        Assert.Equal((int)OperationStatus.InternalServerError, activity.GetTagItem("command.status"));
+    }
+
+    [Fact]
+    public async Task Dispatch_NoListener_IsPassThroughAsync()
+    {
+        using IHost host = CommandTestHost.Create(services => services.AddCommandHandler<TelemetryProbe, TelemetryProbeHandler>());
+
+        OperationResult result = await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new TelemetryProbe()));
+
+        Assert.True(result.IsSuccess);
+    }
+
+    [Fact]
+    public async Task Dispatch_HandlerReturnsFailure_ActivityRecordsErrorStatusAsync()
+    {
+        using var recorder = new CommandActivityRecorder();
+        using IHost host = CommandTestHost.Create(services => services.AddCommandHandler<FailingProbe, FailingProbeHandler>());
+
+        await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new FailingProbe()));
+
+        Activity activity = Assert.Single(recorder.For<FailingProbe>());
+        Assert.Equal(ActivityStatusCode.Error, activity.Status);
+        Assert.Equal((int)OperationStatus.Conflict, activity.GetTagItem("command.status"));
+    }
+
+    [Fact]
+    public async Task Dispatch_HandlerThrowsOperationException_ActivityRecordsErrorStatusAsync()
+    {
+        using var recorder = new CommandActivityRecorder();
+        using IHost host = CommandTestHost.Create(services => services.AddCommandHandler<ThrowingProbe, ThrowingProbeHandler>());
+
+        await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new ThrowingProbe()));
+
+        Activity activity = Assert.Single(recorder.For<ThrowingProbe>());
+        Assert.Equal(ActivityStatusCode.Error, activity.Status);
+    }
+
+    [Fact]
+    public async Task SendAsync_HandlerReturnsNotModified_LeavesTheSpanStatusUnsetAsync()
+    {
+        using var recorder = new CommandActivityRecorder();
+        using IHost host = CommandTestHost.Create(services => services.AddCommandHandler<UnchangedProbe, UnchangedProbeHandler>());
+
+        OperationResult result = await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new UnchangedProbe()));
+
+        Assert.Equal(OperationStatus.NotModified, result.Status);
+        Activity activity = Assert.Single(recorder.For<UnchangedProbe>());
+        Assert.Equal(ActivityStatusCode.Unset, activity.Status);
+    }
+
+    private sealed record UnchangedProbe : ICommand;
+
+    private sealed class UnchangedProbeHandler : CommandHandlerBase<UnchangedProbe>
+    {
+        public override Task ValidateAsync(UnchangedProbe command, IValidationContext context, CancellationToken cancellationToken)
+            => Task.CompletedTask;
+
+        public override Task<OperationResult> HandleAsync(UnchangedProbe command, CancellationToken cancellationToken)
+            => NotModified();
+    }
+
     private sealed record TelemetryProbe : ICommand;
 
     private sealed class TelemetryProbeHandler : CommandHandlerBase<TelemetryProbe>
@@ -18,46 +146,6 @@ public class CommandActivityTests
 
         public override Task<OperationResult> HandleAsync(TelemetryProbe command, CancellationToken cancellationToken)
             => NoContent();
-    }
-
-    [Fact]
-    public async Task Dispatch_WithListener_StartsActivityForCommandAsync()
-    {
-        var stopped = new List<Activity>();
-        using var listener = new ActivityListener
-        {
-            ShouldListenTo = s => s.Name == CommandActivitySource.Name,
-            Sample = static (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
-            ActivityStopped = a =>
-            {
-                if (a.DisplayName == "Commands.TelemetryProbe")
-                {
-                    stopped.Add(a);
-                }
-            },
-        };
-        ActivitySource.AddActivityListener(listener);
-
-        using ServiceProvider provider = BuildProvider();
-        using IServiceScope scope = provider.CreateScope();
-        ICommandDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ICommandDispatcher>();
-
-        await dispatcher.SendAsync(new TelemetryProbe());
-
-        Activity activity = Assert.Single(stopped);
-        Assert.Equal("Commands.TelemetryProbe", activity.DisplayName);
-        Assert.Contains(activity.TagObjects, t => t.Key == "command.type");
-    }
-
-    [Fact]
-    public async Task Dispatch_NoListener_IsPassThroughAsync()
-    {
-        using ServiceProvider provider = BuildProvider();
-        using IServiceScope scope = provider.CreateScope();
-        ICommandDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ICommandDispatcher>();
-
-        OperationResult result = await dispatcher.SendAsync(new TelemetryProbe());
-        Assert.True(result.IsSuccess);
     }
 
     private sealed record FailingProbe : ICommand;
@@ -71,63 +159,6 @@ public class CommandActivityTests
             => Conflict("Probe is conflicted.");
     }
 
-    [Fact]
-    public async Task Dispatch_HandlerReturnsFailure_ActivityRecordsErrorStatusAsync()
-    {
-        var stopped = new List<Activity>();
-        using var listener = new ActivityListener
-        {
-            ShouldListenTo = s => s.Name == CommandActivitySource.Name,
-            Sample = static (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
-            ActivityStopped = a =>
-            {
-                if (a.DisplayName == "Commands.FailingProbe")
-                {
-                    stopped.Add(a);
-                }
-            },
-        };
-        ActivitySource.AddActivityListener(listener);
-
-        using ServiceProvider provider = BuildFailingProvider();
-        using IServiceScope scope = provider.CreateScope();
-        ICommandDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ICommandDispatcher>();
-
-        await dispatcher.SendAsync(new FailingProbe());
-
-        Activity activity = Assert.Single(stopped);
-        Assert.Equal(ActivityStatusCode.Error, activity.Status);
-        Assert.Contains(activity.TagObjects, t => t.Key == "command.status" && (int)(t.Value ?? -1) == (int)OperationStatus.Conflict);
-    }
-
-    [Fact]
-    public async Task Dispatch_HandlerThrowsOperationException_ActivityRecordsErrorStatusAsync()
-    {
-        var stopped = new List<Activity>();
-        using var listener = new ActivityListener
-        {
-            ShouldListenTo = s => s.Name == CommandActivitySource.Name,
-            Sample = static (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
-            ActivityStopped = a =>
-            {
-                if (a.DisplayName == "Commands.ThrowingProbe")
-                {
-                    stopped.Add(a);
-                }
-            },
-        };
-        ActivitySource.AddActivityListener(listener);
-
-        using ServiceProvider provider = BuildThrowingProvider();
-        using IServiceScope scope = provider.CreateScope();
-        ICommandDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ICommandDispatcher>();
-
-        await dispatcher.SendAsync(new ThrowingProbe());
-
-        Activity activity = Assert.Single(stopped);
-        Assert.Equal(ActivityStatusCode.Error, activity.Status);
-    }
-
     private sealed record ThrowingProbe : ICommand;
 
     private sealed class ThrowingProbeHandler : CommandHandlerBase<ThrowingProbe>
@@ -137,41 +168,5 @@ public class CommandActivityTests
 
         public override Task<OperationResult> HandleAsync(ThrowingProbe command, CancellationToken cancellationToken)
             => throw OperationResult.NotFound("Probe missing.");
-    }
-
-    private static ServiceProvider BuildFailingProvider()
-    {
-        var services = new ServiceCollection();
-        services.AddCommands();
-        services.AddCommandHandler<FailingProbe, FailingProbeHandler>();
-        return services.BuildServiceProvider(new ServiceProviderOptions
-        {
-            ValidateScopes = true,
-            ValidateOnBuild = true,
-        });
-    }
-
-    private static ServiceProvider BuildThrowingProvider()
-    {
-        var services = new ServiceCollection();
-        services.AddCommands();
-        services.AddCommandHandler<ThrowingProbe, ThrowingProbeHandler>();
-        return services.BuildServiceProvider(new ServiceProviderOptions
-        {
-            ValidateScopes = true,
-            ValidateOnBuild = true,
-        });
-    }
-
-    private static ServiceProvider BuildProvider()
-    {
-        var services = new ServiceCollection();
-        services.AddCommands();
-        services.AddCommandHandler<TelemetryProbe, TelemetryProbeHandler>();
-        return services.BuildServiceProvider(new ServiceProviderOptions
-        {
-            ValidateScopes = true,
-            ValidateOnBuild = true,
-        });
     }
 }

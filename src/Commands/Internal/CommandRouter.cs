@@ -1,143 +1,181 @@
+using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using ArchPillar.Extensions.Commands.Validation;
 using ArchPillar.Extensions.Operations;
 using ArchPillar.Extensions.Pipelines;
 
 namespace ArchPillar.Extensions.Commands.Internal;
 
-internal sealed class CommandRouter : IPipelineHandler<CommandContext>
+// The pipeline's terminal handler: runs the dispatch's command, or commands,
+// through their registration. Validation runs here, inside the user's
+// middlewares (typically a transaction), so validation reads and the handler's
+// writes see the same data. A validate-only dispatch ends after validation.
+internal sealed class CommandRouter(IServiceProvider services) : IPipelineHandler<CommandContext>
 {
-    private readonly CommandInvokerRegistry _registry;
-    private readonly IServiceProvider _services;
-
-    public CommandRouter(CommandInvokerRegistry registry, IServiceProvider services)
-    {
-        ArgumentNullException.ThrowIfNull(registry);
-        ArgumentNullException.ThrowIfNull(services);
-        _registry = registry;
-        _services = services;
-    }
-
+    // Hands the dispatch to its path without awaiting it: one async layer
+    // fewer, which a handler that suspends would otherwise allocate.
     public Task HandleAsync(CommandContext context, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(context);
 
-        CommandInvokerDescriptor descriptor = _registry.Get(context.CommandType);
+        CommandRegistration registration = context.Registration
+            ?? throw new UnreachableException("DispatchValidationMiddleware ends a dispatch that has no registration before the router runs.");
 
-        return context.BatchCommands is { } batch
-            ? HandleBatchAsync(descriptor, context, batch, cancellationToken)
-            : HandleSingleAsync(descriptor, context, cancellationToken);
+        return context.BatchCommands is { } commands
+            ? RunBatchAsync(registration, commands, context, cancellationToken)
+            : RunOneAsync(registration, context.Command!, context, cancellationToken);
     }
 
-    private async Task HandleSingleAsync(
-        CommandInvokerDescriptor descriptor,
+    // Validation ends the dispatch with its failure, or with Ok when the
+    // dispatch only validates; otherwise the handler runs.
+    private static bool EndsAfterValidation(CommandContext context, [NotNullWhen(true)] out OperationResult? result)
+    {
+        result = context.Validation.ToFailureResult();
+        if (result is null && context.IsValidateOnly)
+        {
+            result = OperationResult.Ok();
+        }
+
+        return result is not null;
+    }
+
+    // Writes the dispatch's result: validation's when it ends the dispatch,
+    // else the handler's.
+    private async Task RunOneAsync(
+        CommandRegistration registration,
+        IDispatchable command,
         CommandContext context,
         CancellationToken cancellationToken)
     {
-        if (context.Command is not { } command)
+        ICommandHandler handler = registration.ResolveHandler(services);
+
+        await registration.ValidateAsync(handler, command, context.Validation, cancellationToken);
+        if (EndsAfterValidation(context, out OperationResult? result))
         {
-            context.Result = OperationResult.Failure(
-                OperationStatus.InternalServerError,
-                "internal_error",
-                "Internal Server Error",
-                "Single-dispatch command context had no command.");
+            context.Result = result;
             return;
         }
 
-        // Validation runs inside whatever wrapping the user has placed around
-        // the router (typically a transaction). This keeps entity-existence
-        // and entity-state checks consistent with the snapshot the handler
-        // writes against — no TOCTOU between validation read and handler
-        // write.
-        await descriptor.ValidateAsync(_services, command, context.Validation, cancellationToken).ConfigureAwait(false);
-        OperationFailure? failure = context.Validation.ToFailureResult();
-        if (failure is not null)
+        OperationResult? handled = await registration.HandleAsync(handler, command, cancellationToken);
+        context.Result = handled ?? DispatchFailures.HandlerReturnedNull(
+            registration.CommandType, handler.GetType(), nameof(ICommandHandler<>.HandleAsync));
+    }
+
+    // Writes the batch's result, from the batch handler or item by item.
+    private async Task RunBatchAsync(
+        CommandRegistration registration,
+        IReadOnlyList<IDispatchable> commands,
+        CommandContext context,
+        CancellationToken cancellationToken)
+    {
+        ICommandHandler? batchHandler = registration.ResolveBatchHandler(services);
+
+        context.Result = batchHandler is null
+            ? await SendItemByItemAsync(registration, commands, context, cancellationToken)
+            : await SendToBatchHandlerAsync(registration, batchHandler, commands, context, cancellationToken);
+    }
+
+    private static async ValueTask<OperationResult> SendToBatchHandlerAsync(
+        CommandRegistration registration,
+        ICommandHandler batchHandler,
+        IReadOnlyList<IDispatchable> commands,
+        CommandContext context,
+        CancellationToken cancellationToken)
+    {
+        await registration.ValidateBatchAsync(batchHandler, commands, context.Validation, cancellationToken);
+        if (EndsAfterValidation(context, out OperationResult? result))
         {
-            context.Result = failure;
-            return;
+            return result;
         }
 
-        OperationResult result = await descriptor.InvokeAsync(_services, command, cancellationToken).ConfigureAwait(false);
-        context.Result = result;
+        OperationResult? handled = await registration.HandleBatchAsync(batchHandler, commands, cancellationToken);
+        return handled ?? DispatchFailures.HandlerReturnedNull(
+            registration.CommandType, batchHandler.GetType(), nameof(IBatchCommandHandler<>.HandleBatchAsync));
     }
 
-    private Task HandleBatchAsync(
-        CommandInvokerDescriptor descriptor,
+    // Every item is validated before any is handled, so an invalid item stops
+    // the batch before it changes anything.
+    private async ValueTask<OperationResult> SendItemByItemAsync(
+        CommandRegistration registration,
+        IReadOnlyList<IDispatchable> commands,
         CommandContext context,
-        IReadOnlyList<IRequest> commands,
         CancellationToken cancellationToken)
     {
-        // Two batch shapes — both terminate inside the router so wrapping
-        // middleware (transactions, retry, telemetry, exception) covers the
-        // whole batch as a single dispatch.
-        return descriptor.ValidateBatchAsync is not null && descriptor.InvokeBatchAsync is not null
-            ? HandleBatchHandlerAsync(descriptor, context, commands, cancellationToken)
-            : IterateBatchAsync(descriptor, context, commands, cancellationToken);
-    }
+        ICommandHandler handler = registration.ResolveHandler(services);
 
-    private async Task HandleBatchHandlerAsync(
-        CommandInvokerDescriptor descriptor,
-        CommandContext context,
-        IReadOnlyList<IRequest> commands,
-        CancellationToken cancellationToken)
-    {
-        // Precondition of the batch handler path: both delegates are present.
-        // HandleBatchAsync only selects this path when they are, so these state
-        // the internal contract rather than guarding a reachable case.
-        ArgumentNullException.ThrowIfNull(descriptor.ValidateBatchAsync);
-        ArgumentNullException.ThrowIfNull(descriptor.InvokeBatchAsync);
-
-        // Batch handler path: the handler owns both validation and processing.
-        // The single-command ICommandHandler<TCommand> is not consulted.
-        await descriptor.ValidateBatchAsync(_services, commands, context.Validation, cancellationToken).ConfigureAwait(false);
-        OperationFailure? failure = context.Validation.ToFailureResult();
-        if (failure is not null)
+        await ValidateItemsAsync(registration, handler, commands, context.Validation, cancellationToken);
+        if (EndsAfterValidation(context, out OperationResult? result))
         {
-            context.Result = failure;
-            return;
+            return result;
         }
 
-        OperationResult result = await descriptor.InvokeBatchAsync(_services, commands, cancellationToken).ConfigureAwait(false);
-        context.Result = result;
+        return await HandleItemsAsync(registration, handler, commands, cancellationToken);
     }
 
-    private async Task IterateBatchAsync(
-        CommandInvokerDescriptor descriptor,
-        CommandContext context,
-        IReadOnlyList<IRequest> commands,
+    private static async Task ValidateItemsAsync(
+        CommandRegistration registration,
+        ICommandHandler handler,
+        IReadOnlyList<IDispatchable> commands,
+        IValidationContext validation,
         CancellationToken cancellationToken)
     {
-        // No batch handler — iterate the input list and run the per-command
-        // ICommandHandler<TCommand> for each item: validation, then handler.
-        // Bail on the first failure (validation OR handler) and surface that
-        // failure verbatim. On full success, the typed dispatcher needs the
-        // per-item OperationResult<TResult>s to compose the
-        // IReadOnlyList<TResult>; non-result commands don't, so skip the
-        // O(N) allocation in that case.
-        OperationResult[]? perItem = descriptor.ProducesResult ? new OperationResult[commands.Count] : null;
-
         for (var i = 0; i < commands.Count; i++)
         {
-            var validation = new ValidationContext();
-            await descriptor.ValidateAsync(_services, commands[i], validation, cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            var itemValidation = new ItemValidationContext(validation, i);
+            await registration.ValidateAsync(handler, commands[i], itemValidation, cancellationToken);
+        }
+    }
 
-            OperationFailure? validationFailure = validation.ToFailureResult();
-            if (validationFailure is not null)
+    // Stops at the first failure: the items before it stay handled, so the
+    // failure carries the failed item's index.
+    private static async ValueTask<OperationResult> HandleItemsAsync(
+        CommandRegistration registration,
+        ICommandHandler handler,
+        IReadOnlyList<IDispatchable> commands,
+        CancellationToken cancellationToken)
+    {
+        var results = new OperationResult[commands.Count];
+        for (var i = 0; i < commands.Count; i++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            OperationResult result = await registration.HandleAsync(handler, commands[i], cancellationToken)
+                ?? DispatchFailures.HandlerReturnedNull(registration.CommandType, handler.GetType(), nameof(ICommandHandler<>.HandleAsync));
+            if (result.IsFailure)
             {
-                context.Result = validationFailure;
-                return;
+                return WithItemIndex(result, i);
             }
 
-            OperationResult itemResult = await descriptor.InvokeAsync(_services, commands[i], cancellationToken).ConfigureAwait(false);
-            if (itemResult.IsFailure)
-            {
-                context.Result = itemResult;
-                return;
-            }
-
-            perItem?[i] = itemResult;
+            results[i] = result;
         }
 
-        context.BatchResults = perItem;
-        context.Result = OperationResult.Ok();
+        return registration.ComposeBatchResult(results);
+    }
+
+    private static OperationFailure WithItemIndex(OperationResult failure, int index)
+    {
+        OperationProblem problem = failure.Problem ?? new OperationProblem
+        {
+            Type  = failure.Status.Type(),
+            Title = failure.Status.Title(),
+        };
+
+        Dictionary<string, object?> extensions = problem.Extensions is null ? [] : new(problem.Extensions);
+        extensions["index"] = index;
+
+        return new OperationFailure
+        {
+            Status    = failure.Status,
+            Exception = failure.Exception,
+            Problem   = new OperationProblem
+            {
+                Type       = problem.Type,
+                Title      = problem.Title,
+                Detail     = problem.Detail,
+                Instance   = problem.Instance,
+                Errors     = problem.Errors,
+                Extensions = extensions,
+            },
+        };
     }
 }

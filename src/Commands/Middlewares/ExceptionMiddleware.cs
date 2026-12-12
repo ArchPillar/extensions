@@ -3,19 +3,14 @@ using ArchPillar.Extensions.Operations;
 
 namespace ArchPillar.Extensions.Commands.Middlewares;
 
-/// <summary>
-/// Catches exceptions thrown from downstream middleware and the handler.
-/// <see cref="OperationException"/> is unwrapped back into its carried
-/// <see cref="OperationResult"/>; any other exception becomes
-/// <see cref="OperationStatus.InternalServerError"/>.
-/// </summary>
-/// <remarks>
-/// Cancellation (<see cref="OperationCanceledException"/>) is left to
-/// propagate — it is not an application-level outcome.
-/// </remarks>
-public sealed class ExceptionMiddleware : IPipelineMiddleware<CommandContext>
+// Turns exceptions from later middlewares and the handler into results: an
+// OperationException gives back the failure it carries, any other exception,
+// or an OperationException carrying a success, a 500. Cancelling the dispatch
+// propagates; it is not an outcome. An OperationCanceledException the
+// dispatch did not ask for (an HttpClient timeout, say) is a 500 like any
+// other unhandled exception.
+internal sealed class ExceptionMiddleware : IPipelineMiddleware<CommandContext>
 {
-    /// <inheritdoc/>
     public async Task InvokeAsync(
         CommandContext context,
         PipelineDelegate<CommandContext> next,
@@ -26,13 +21,13 @@ public sealed class ExceptionMiddleware : IPipelineMiddleware<CommandContext>
 
         try
         {
-            await next(context, cancellationToken).ConfigureAwait(false);
+            await next(context, cancellationToken);
         }
         catch (OperationException ex)
         {
-            context.Result = ex.Result;
+            context.Result = ex.Result.IsFailure ? ex.Result : OperationResult.Failed(ex);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }

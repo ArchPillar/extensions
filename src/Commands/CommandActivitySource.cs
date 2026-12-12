@@ -24,6 +24,13 @@ public static class CommandActivitySource
     /// </summary>
     public const string Name = "ArchPillar.Extensions.Commands";
 
+    /// <summary>
+    /// The tag every dispatch's activity carries: the full name of
+    /// <see cref="CommandContext.CommandType"/>, the dispatched command's
+    /// runtime type.
+    /// </summary>
+    public const string CommandTypeTag = "command.type";
+
     internal static readonly ActivitySource Instance = new(
         Name,
         typeof(CommandActivitySource).Assembly.GetName().Version?.ToString());

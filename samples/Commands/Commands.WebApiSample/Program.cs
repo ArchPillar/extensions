@@ -43,6 +43,7 @@ builder.Services.AddCommands();
 builder.Services.AddCommandHandler<CreateNote, Guid, CreateNoteHandler>();
 builder.Services.AddCommandHandler<UpdateNote, UpdateNoteHandler>();
 builder.Services.AddCommandHandler<ArchiveNote, ArchiveNoteHandler>();
+builder.Services.AddCommandHandler<CopyNote, Guid, CopyNoteHandler>();
 builder.Services.AddBatchCommandHandler<CreateNote, Guid, CreateNoteBatchHandler>();
 builder.Services.AddPipelineMiddleware<CommandContext, TransactionMiddleware>();
 
