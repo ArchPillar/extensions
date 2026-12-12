@@ -9,7 +9,7 @@ is a complete, copy-pasteable block.
 dotnet add package ArchPillar.Extensions.Primitives
 ```
 
-> Targets .NET 8, 9, and 10. No dependencies beyond the BCL. The operation-result types live
+> Targets .NET 9 and 10. No dependencies beyond the BCL. The operation-result types live
 > under the `ArchPillar.Extensions.Operations` namespace.
 
 ## 2. Produce a result with a factory

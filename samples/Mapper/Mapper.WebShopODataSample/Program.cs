@@ -21,9 +21,6 @@ using Mapper.WebShopODataSample.Projections;
 //   - Optional nested members (Order.Lines) materialised only when Include()
 //     opts them in (the order-by-key route).
 //
-// Targets net8.0 because Microsoft.AspNetCore.OData 9.x does — a tech-demo
-// constraint, not a framework recommendation.
-//
 // Domain types live under Models/, read DTOs under Projections/, the
 // MapperContext under Mappers/, and OData controllers under Controllers/ —
 // one file per class.

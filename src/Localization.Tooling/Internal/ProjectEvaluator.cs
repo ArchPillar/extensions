@@ -207,7 +207,7 @@ internal static class ProjectEvaluator
         var results = new List<KeyValuePair<string, ProjectOutputs>>();
         try
         {
-            using JsonDocument document = JsonDocument.Parse(output);
+            using var document = JsonDocument.Parse(output);
             if (!document.RootElement.TryGetProperty("TargetResults", out JsonElement targetResults)
                 || !targetResults.TryGetProperty("ArchPillarAplGetOutputs", out JsonElement result)
                 || !result.TryGetProperty("Items", out JsonElement items))
@@ -296,7 +296,7 @@ internal static class ProjectEvaluator
 
         try
         {
-            using Process? process = Process.Start(start);
+            using var process = Process.Start(start);
             if (process is null)
             {
                 return null;

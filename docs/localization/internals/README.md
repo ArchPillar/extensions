@@ -38,7 +38,7 @@ XLIFF), so the choice to hand-roll is deliberate. The reasons, graded honestly:
 - **Zero-dependency shipping, trimming, and AOT.** A dependency-free package is a frictionless add for a
   consumer (no transitive version conflicts, no supply-chain surface) and is what lets the trim /
   single-file / NativeAOT paths stay clean. `icu.net` is a native ICU wrapper, which would defeat AOT
-  outright; a managed dependency would still have to be verified trim/AOT-safe across `net8`–`net10` and
+  outright; a managed dependency would still have to be verified trim/AOT-safe across `net9`–`net10` and
   `netstandard2.0`, and then owned anyway.
 - **Control over the data model.** `Catalog`/`CatalogEntry` carry the source fingerprint, translation
   state, previous-source, and category that drive reconcile/drift. The libraries' models do not,

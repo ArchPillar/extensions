@@ -11,7 +11,7 @@ namespace Mapper.WebShopODataSample;
 /// </summary>
 public sealed class OrdersODataTests : IClassFixture<WebShopODataFactory>
 {
-    private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
+    private static readonly JsonSerializerOptions _jsonOptions = new() { PropertyNameCaseInsensitive = true };
 
     private readonly HttpClient _client;
 
@@ -21,7 +21,7 @@ public sealed class OrdersODataTests : IClassFixture<WebShopODataFactory>
     }
 
     [Fact]
-    public async Task Get_ReturnsAllOrders()
+    public async Task Get_ReturnsAllOrdersAsync()
     {
         List<OrderProjection>? orders = await GetODataValueAsync<List<OrderProjection>>("/odata/Orders");
 
@@ -30,7 +30,7 @@ public sealed class OrdersODataTests : IClassFixture<WebShopODataFactory>
     }
 
     [Fact]
-    public async Task Get_ComputesTotalAmount()
+    public async Task Get_ComputesTotalAmountAsync()
     {
         List<OrderProjection>? orders = await GetODataValueAsync<List<OrderProjection>>("/odata/Orders");
 
@@ -46,7 +46,7 @@ public sealed class OrdersODataTests : IClassFixture<WebShopODataFactory>
     }
 
     [Fact]
-    public async Task Get_ComputesLineCount()
+    public async Task Get_ComputesLineCountAsync()
     {
         List<OrderProjection>? orders = await GetODataValueAsync<List<OrderProjection>>("/odata/Orders");
 
@@ -60,7 +60,7 @@ public sealed class OrdersODataTests : IClassFixture<WebShopODataFactory>
     }
 
     [Fact]
-    public async Task Get_FlattensCustomerFullName()
+    public async Task Get_FlattensCustomerFullNameAsync()
     {
         List<OrderProjection>? orders = await GetODataValueAsync<List<OrderProjection>>("/odata/Orders");
 
@@ -74,7 +74,7 @@ public sealed class OrdersODataTests : IClassFixture<WebShopODataFactory>
     }
 
     [Fact]
-    public async Task Get_StatusRenderedAsString()
+    public async Task Get_StatusRenderedAsStringAsync()
     {
         List<OrderProjection>? orders = await GetODataValueAsync<List<OrderProjection>>("/odata/Orders");
 
@@ -88,7 +88,7 @@ public sealed class OrdersODataTests : IClassFixture<WebShopODataFactory>
     }
 
     [Fact]
-    public async Task Filter_ByStatus_ReturnsMatchingOrders()
+    public async Task Filter_ByStatus_ReturnsMatchingOrdersAsync()
     {
         List<OrderProjection>? orders =
             await GetODataValueAsync<List<OrderProjection>>("/odata/Orders?$filter=Status eq 'Pending'");
@@ -99,7 +99,7 @@ public sealed class OrdersODataTests : IClassFixture<WebShopODataFactory>
     }
 
     [Fact]
-    public async Task Filter_ByTotalAmount_ReturnsMatchingOrders()
+    public async Task Filter_ByTotalAmount_ReturnsMatchingOrdersAsync()
     {
         List<OrderProjection>? orders =
             await GetODataValueAsync<List<OrderProjection>>("/odata/Orders?$filter=TotalAmount gt 1500");
@@ -109,7 +109,7 @@ public sealed class OrdersODataTests : IClassFixture<WebShopODataFactory>
     }
 
     [Fact]
-    public async Task Filter_ByCustomerFullName_ReturnsMatchingOrders()
+    public async Task Filter_ByCustomerFullName_ReturnsMatchingOrdersAsync()
     {
         List<OrderProjection>? orders =
             await GetODataValueAsync<List<OrderProjection>>("/odata/Orders?$filter=CustomerFullName eq 'Alice Smith'");
@@ -120,7 +120,7 @@ public sealed class OrdersODataTests : IClassFixture<WebShopODataFactory>
     }
 
     [Fact]
-    public async Task OrderBy_TotalAmountDesc_ReturnsSorted()
+    public async Task OrderBy_TotalAmountDesc_ReturnsSortedAsync()
     {
         List<OrderProjection>? orders =
             await GetODataValueAsync<List<OrderProjection>>("/odata/Orders?$orderby=TotalAmount desc");
@@ -131,7 +131,7 @@ public sealed class OrdersODataTests : IClassFixture<WebShopODataFactory>
     }
 
     [Fact]
-    public async Task OrderBy_PlacedAt_ReturnsSorted()
+    public async Task OrderBy_PlacedAt_ReturnsSortedAsync()
     {
         List<OrderProjection>? orders =
             await GetODataValueAsync<List<OrderProjection>>("/odata/Orders?$orderby=PlacedAt");
@@ -147,13 +147,13 @@ public sealed class OrdersODataTests : IClassFixture<WebShopODataFactory>
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
         var content = await response.Content.ReadAsStringAsync();
-        using JsonDocument doc = JsonDocument.Parse(content);
+        using var doc = JsonDocument.Parse(content);
 
         if (doc.RootElement.TryGetProperty("value", out JsonElement value))
         {
-            return JsonSerializer.Deserialize<T>(value.GetRawText(), JsonOptions);
+            return JsonSerializer.Deserialize<T>(value.GetRawText(), _jsonOptions);
         }
 
-        return JsonSerializer.Deserialize<T>(content, JsonOptions);
+        return JsonSerializer.Deserialize<T>(content, _jsonOptions);
     }
 }

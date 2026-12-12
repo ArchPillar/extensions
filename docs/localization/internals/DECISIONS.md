@@ -75,7 +75,7 @@ discover nothing implicitly:
 
 ### D-F — Dependency-free providers bundle into the core runtime.
 The container-format providers (ARB, Portable Object, XLIFF) have no dependencies beyond the BCL
-on the runtime's target frameworks (`System.Text.Json` and `System.Xml` are in-box on net8/9/10).
+on the runtime's target frameworks (`System.Text.Json` and `System.Xml` are in-box on net9/10).
 They therefore ship **inside the core runtime assembly** (`ArchPillar.Extensions.Localization`),
 not as separate `Formats.*` packages — the family does not split dependency-free code into tiny
 DLLs. The runtime registers all bundled providers by default.
@@ -83,7 +83,7 @@ DLLs. The runtime registers all bundled providers by default.
 `MessageFormat` and `Abstractions` remain separate assemblies because the analyzer and the
 generator load them inside the compiler (`netstandard2.0`) — the analyzer validates ICU defaults with
 `MessageFormat`, and both share the `Catalog`/attribute types in `Abstractions` — while the runtime
-(net8+) depends on the same two; a shared `netstandard2.0` library is the only way both hosts can use
+(net9+) depends on the same two; a shared `netstandard2.0` library is the only way both hosts can use
 them. The providers are runtime-only and so have no such constraint. The generator emits only source
 (the key registry) and the tool, a normal app, owns serialization, so the Roslyn host needs no provider
 assembly and carries no `System.Text.Json` dependency.
@@ -162,12 +162,14 @@ from **layered sources where the last source wins**.
   views; it is a convenience over the ambient, never a parallel system or a requirement. An explicitly
   constructed isolated `DefaultLocalizer` remains available for tests and multi-tenant scenarios, and a test reset
   keeps the suite deterministic against the shared store.
-- **Targeting: `net8.0;net9.0;net10.0` — nothing before .NET 8.** The maintainer supports no .NET Framework
-  and no `netstandard` for consumers. The runtime therefore stays `net8.0;net9.0;net10.0`; a library that
-  localizes references it directly and is itself net8+. `System.Text.Json` and `System.Xml` are in-box on
+- **Targeting: `net9.0;net10.0` — nothing before .NET 9.** The maintainer supports no .NET Framework
+  and no `netstandard` for consumers. The runtime therefore stays `net9.0;net10.0`; a library that
+  localizes references it directly and is itself net9+. `System.Text.Json` and `System.Xml` are in-box on
   every supported target, so there is **no package dependency and no `#if`/polyfill work**. (The
   analyzer/generator, `MessageFormat`, and `Abstractions` remain `netstandard2.0` only because the Roslyn
-  host requires it — the compiler's constraint, not a consumer-reach choice.)
+  host requires it — the compiler's constraint, not a consumer-reach choice.) **Amended (2026-12-12):**
+  `net8.0` was dropped when .NET 8 reached end of support; the runtime targeted `net8.0;net9.0;net10.0` until
+  then, and the `dotnet apl` tool's floor moved from `net8.0` to `net9.0` with it.
 - **Embedded catalogs lean into satellite assemblies.** When a library *opts into* embedding (the default
   stays files), catalogs are named `<name>.<culture>.<ext>` and MSBuild routes them to standard per-culture
   **satellite assemblies** — deliberately working *with* .NET's resource convention and people's existing
@@ -439,7 +441,7 @@ The runtime lookup is on the UI hot path, so it must be lightning fast and alloc
 
 Every phase follows the repository's conventions: **TDD** (tests first), **zero-warnings**
 build, and ships with **tests + docs + a sample where meaningful**. Target frameworks follow
-each assembly's role (`netstandard2.0` for anything the Roslyn host loads; `net8.0;net9.0;net10.0`
+each assembly's role (`netstandard2.0` for anything the Roslyn host loads; `net9.0;net10.0`
 for runtime assemblies).
 
 | # | Phase | Delivers |
@@ -460,7 +462,7 @@ for runtime assemblies).
 | 9 | Integration ✅ | Two packages: `ArchPillar.Extensions.Localization.DependencyInjection` (`AddArchPillarLocalization` — native `ILocalizer`/`ILocalizer<T>`/`DefaultLocalizer` registration, depends only on DI abstractions) and `ArchPillar.Extensions.Localization.StringLocalizer` (`AddArchPillarStringLocalizer` — the `IStringLocalizer`/`IStringLocalizer<T>`/`IStringLocalizerFactory` migration adapter: name-is-key, missing→name, positional args → `{0}`, composing over `.resx`). ASP.NET request-culture flows via `CurrentUICulture` (D-5). The core stays dependency-free; the interop package is separable and droppable (D-J). |
 | 10.1 ✅ | Contracts (D-H) | `ILocalizer`/`ILocalizer<T>`/`ILocalizerFactory` modeled on `ILogger`; `[TranslationScope]`; the `Localized<TSelf>` self-scoped base (member name → key via `[CallerMemberName]`). |
 | 10.2 ✅ | Category tier | `CatalogEntry.Category`; snapshot/loader tiered `culture → category → key → message`; `Localizer : ILocalizer`; `Localizer<T>` + `LocalizerFactory`; zero-alloc preserved. *(Re-pointed at the ambient store in 10.3.)* |
-| 10.3 | Ambient layered store (D-I) | The `IConfiguration`-style store: layered sources, last-wins merge + atomic swap, lazy `AssemblyLoad`-driven discovery, embedded-catalog loader + advertising attribute; re-point the views at the store; test reset; trimming/single-file/AOT spike. **Amended:** the store, lookup, `ILocalizer`/`ILocalizer<T>`, and the null-renderer **stay in the runtime** (`net8.0;net9.0;net10.0`), *not* the `netstandard2.0` layer. They use `AppDomain.AssemblyLoad`, `FileSystemWatcher`, and runtime APIs the Roslyn host neither has nor needs. `Abstractions` (netstandard2.0) carries only the SPI the compiler loads — attributes, `Catalog`/`CatalogEntry`, the provider interface, the qualified-key/composite-key helpers — so the analyzer and generator can share types with the runtime without depending on a net8-only assembly (the reason `Abstractions` is kept rather than folded into the runtime). |
+| 10.3 | Ambient layered store (D-I) | The `IConfiguration`-style store: layered sources, last-wins merge + atomic swap, lazy `AssemblyLoad`-driven discovery, embedded-catalog loader + advertising attribute; re-point the views at the store; test reset; trimming/single-file/AOT spike. **Amended:** the store, lookup, `ILocalizer`/`ILocalizer<T>`, and the null-renderer **stay in the runtime** (`net9.0;net10.0`), *not* the `netstandard2.0` layer. They use `AppDomain.AssemblyLoad`, `FileSystemWatcher`, and runtime APIs the Roslyn host neither has nor needs. `Abstractions` (netstandard2.0) carries only the SPI the compiler loads — attributes, `Catalog`/`CatalogEntry`, the provider interface, the qualified-key/composite-key helpers — so the analyzer and generator can share types with the runtime without depending on a net9+-only assembly (the reason `Abstractions` is kept rather than folded into the runtime). |
 | 10.4 | Extractor + persistence | Category from a `[TranslationScope]`-marked generic argument, read first off the **called method's own type parameters** (so a static/extension method defines its scope through its type argument) and otherwise by walking the receiver's own type **and its base types and interfaces** (so `ILocalizer<T>` *and* `Localized<TSelf>`, whose scope sits on the base, resolve identically to the runtime and the Roslyn detector). The receiver is argument 0 for an instance call and for a reduced extension method alike, and a value-type receiver held in an `in`/`ref` parameter is unwrapped from its managed reference. The name is normalized to the runtime's form (`CategoryName.Of`): the open-generic name for a generic type and `+` for a nested type, where Cecil writes the type arguments and `/`. `IStringLocalizer<T>` (no scope attribute) falls back to its first type argument, else global. Carry the category into the template + typed registry; format providers persist `Category`; MSBuild embeds the target catalogs. |
 | 10.5 | DI + samples + docs | `AddArchPillarLocalization` feeds the ambient store and offers injectable views; samples incl. a no-DI library + an exception-text example + a `Localized<TSelf>` bundle; docs. `IStringLocalizer` adapter retained for interop. |
 

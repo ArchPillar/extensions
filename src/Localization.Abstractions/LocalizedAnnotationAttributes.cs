@@ -136,8 +136,8 @@ public abstract class LocalizedMessageAttribute
 /// and resolves under <c>user.email.required</c>.
 /// </summary>
 /// <typeparam name="TValidation">The validation attribute this message belongs to (for example <c>[Required]</c>
-/// or <c>[Range]</c>). Constrained to <c>ValidationAttribute</c> where the framework provides it in-box (net8.0
-/// and later).</typeparam>
+/// or <c>[Range]</c>). Constrained to <c>ValidationAttribute</c> where the framework provides it in-box (the
+/// .NET targets, not netstandard2.0).</typeparam>
 /// <remarks>
 /// <see cref="AttributeUsageAttribute.AllowMultiple"/> is <see langword="true"/>: C# counts every constructed
 /// form of a generic attribute as the same attribute for the duplicate-application check, so a member carrying

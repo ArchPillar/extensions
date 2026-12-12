@@ -11,7 +11,7 @@ namespace Mapper.WebShopODataSample;
 /// </summary>
 public sealed class ProductsODataTests : IClassFixture<WebShopODataFactory>
 {
-    private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
+    private static readonly JsonSerializerOptions _jsonOptions = new() { PropertyNameCaseInsensitive = true };
 
     private readonly HttpClient _client;
 
@@ -21,7 +21,7 @@ public sealed class ProductsODataTests : IClassFixture<WebShopODataFactory>
     }
 
     [Fact]
-    public async Task Get_ReturnsOnlyActiveProducts()
+    public async Task Get_ReturnsOnlyActiveProductsAsync()
     {
         List<ProductProjection>? products = await GetODataValueAsync<List<ProductProjection>>("/odata/Products");
 
@@ -32,7 +32,7 @@ public sealed class ProductsODataTests : IClassFixture<WebShopODataFactory>
     }
 
     [Fact]
-    public async Task Get_ProjectsCategoryName()
+    public async Task Get_ProjectsCategoryNameAsync()
     {
         List<ProductProjection>? products = await GetODataValueAsync<List<ProductProjection>>("/odata/Products");
 
@@ -42,7 +42,7 @@ public sealed class ProductsODataTests : IClassFixture<WebShopODataFactory>
     }
 
     [Fact]
-    public async Task Get_ComputesIsAvailable()
+    public async Task Get_ComputesIsAvailableAsync()
     {
         List<ProductProjection>? products = await GetODataValueAsync<List<ProductProjection>>("/odata/Products");
 
@@ -56,7 +56,7 @@ public sealed class ProductsODataTests : IClassFixture<WebShopODataFactory>
     }
 
     [Fact]
-    public async Task Filter_ByPrice_ReturnsMatchingProducts()
+    public async Task Filter_ByPrice_ReturnsMatchingProductsAsync()
     {
         List<ProductProjection>? products =
             await GetODataValueAsync<List<ProductProjection>>("/odata/Products?$filter=Price gt 100");
@@ -69,7 +69,7 @@ public sealed class ProductsODataTests : IClassFixture<WebShopODataFactory>
     }
 
     [Fact]
-    public async Task Filter_ByCategoryName_ReturnsMatchingProducts()
+    public async Task Filter_ByCategoryName_ReturnsMatchingProductsAsync()
     {
         List<ProductProjection>? products =
             await GetODataValueAsync<List<ProductProjection>>("/odata/Products?$filter=CategoryName eq 'Clothing'");
@@ -80,7 +80,7 @@ public sealed class ProductsODataTests : IClassFixture<WebShopODataFactory>
     }
 
     [Fact]
-    public async Task Filter_ByIsAvailable_ReturnsOnlyAvailableProducts()
+    public async Task Filter_ByIsAvailable_ReturnsOnlyAvailableProductsAsync()
     {
         List<ProductProjection>? products =
             await GetODataValueAsync<List<ProductProjection>>("/odata/Products?$filter=IsAvailable eq true");
@@ -91,18 +91,18 @@ public sealed class ProductsODataTests : IClassFixture<WebShopODataFactory>
     }
 
     [Fact]
-    public async Task OrderBy_Name_ReturnsSortedProducts()
+    public async Task OrderBy_Name_ReturnsSortedProductsAsync()
     {
         List<ProductProjection>? products =
             await GetODataValueAsync<List<ProductProjection>>("/odata/Products?$orderby=Name");
 
         Assert.NotNull(products);
-        List<string> names = products.Select(p => p.Name).ToList();
+        var names = products.Select(p => p.Name).ToList();
         Assert.Equal(names.OrderBy(n => n, StringComparer.Ordinal).ToList(), names);
     }
 
     [Fact]
-    public async Task OrderBy_PriceDesc_ReturnsSortedProducts()
+    public async Task OrderBy_PriceDesc_ReturnsSortedProductsAsync()
     {
         List<ProductProjection>? products =
             await GetODataValueAsync<List<ProductProjection>>("/odata/Products?$orderby=Price desc");
@@ -114,7 +114,7 @@ public sealed class ProductsODataTests : IClassFixture<WebShopODataFactory>
     }
 
     [Fact]
-    public async Task Top_ReturnsLimitedResults()
+    public async Task Top_ReturnsLimitedResultsAsync()
     {
         List<ProductProjection>? products =
             await GetODataValueAsync<List<ProductProjection>>("/odata/Products?$top=2");
@@ -124,7 +124,7 @@ public sealed class ProductsODataTests : IClassFixture<WebShopODataFactory>
     }
 
     [Fact]
-    public async Task Skip_SkipsResults()
+    public async Task Skip_SkipsResultsAsync()
     {
         List<ProductProjection>? all =
             await GetODataValueAsync<List<ProductProjection>>("/odata/Products?$orderby=Name");
@@ -138,20 +138,20 @@ public sealed class ProductsODataTests : IClassFixture<WebShopODataFactory>
     }
 
     [Fact]
-    public async Task Count_ReturnsCountInResponse()
+    public async Task Count_ReturnsCountInResponseAsync()
     {
         HttpResponseMessage response = await _client.GetAsync("/odata/Products?$count=true");
         response.EnsureSuccessStatusCode();
 
         var content = await response.Content.ReadAsStringAsync();
-        using JsonDocument doc = JsonDocument.Parse(content);
+        using var doc = JsonDocument.Parse(content);
 
         Assert.True(doc.RootElement.TryGetProperty("@odata.count", out JsonElement countElement));
         Assert.Equal(4, countElement.GetInt32());
     }
 
     [Fact]
-    public async Task CombinedQuery_FilterOrderByTopSkip_WorksTogether()
+    public async Task CombinedQuery_FilterOrderByTopSkip_WorksTogetherAsync()
     {
         List<ProductProjection>? products = await GetODataValueAsync<List<ProductProjection>>(
             "/odata/Products?$filter=Price gt 10&$orderby=Price desc&$top=2&$skip=1");
@@ -163,7 +163,7 @@ public sealed class ProductsODataTests : IClassFixture<WebShopODataFactory>
     }
 
     [Fact]
-    public async Task GetById_ReturnsSingleProduct()
+    public async Task GetById_ReturnsSingleProductAsync()
     {
         List<ProductProjection>? products =
             await GetODataValueAsync<List<ProductProjection>>($"/odata/Products?$filter=Id eq {TestIds.Laptop}");
@@ -180,13 +180,13 @@ public sealed class ProductsODataTests : IClassFixture<WebShopODataFactory>
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
         var content = await response.Content.ReadAsStringAsync();
-        using JsonDocument doc = JsonDocument.Parse(content);
+        using var doc = JsonDocument.Parse(content);
 
         if (doc.RootElement.TryGetProperty("value", out JsonElement value))
         {
-            return JsonSerializer.Deserialize<T>(value.GetRawText(), JsonOptions);
+            return JsonSerializer.Deserialize<T>(value.GetRawText(), _jsonOptions);
         }
 
-        return JsonSerializer.Deserialize<T>(content, JsonOptions);
+        return JsonSerializer.Deserialize<T>(content, _jsonOptions);
     }
 }

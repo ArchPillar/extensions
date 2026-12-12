@@ -36,11 +36,10 @@ public readonly struct Id<T>
     public static Id<T> Empty => default;
 
     /// <summary>
-    /// Creates a new <see cref="Id{T}"/> with a freshly generated Guid.
-    /// Uses <c>Guid.CreateVersion7()</c> on .NET 9+; falls back to
-    /// <see cref="Guid.NewGuid()"/> on .NET 8.
+    /// Creates a new <see cref="Id{T}"/> with a freshly generated, time-ordered
+    /// version 7 Guid (<see cref="Guid.CreateVersion7()"/>).
     /// </summary>
-    public static Id<T> New() => new(CreateGuid());
+    public static Id<T> New() => new(Guid.CreateVersion7());
 
     /// <summary>Implicitly converts an <see cref="Id{T}"/> to its underlying <see cref="Guid"/>.</summary>
     public static implicit operator Guid(Id<T> id) => id.Value;
@@ -131,14 +130,5 @@ public readonly struct Id<T>
 
         result = default;
         return false;
-    }
-
-    private static Guid CreateGuid()
-    {
-#if NET9_0_OR_GREATER
-        return Guid.CreateVersion7();
-#else
-        return Guid.NewGuid();
-#endif
     }
 }

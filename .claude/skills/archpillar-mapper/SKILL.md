@@ -24,7 +24,7 @@ destination properties are build-time errors.
 | **Core package** | `ArchPillar.Extensions.Mapper` |
 | **EF Core add-on** | `ArchPillar.Extensions.Mapper.EntityFrameworkCore` (optional; see below) |
 | **Install** | `dotnet add package ArchPillar.Extensions.Mapper --prerelease` |
-| **Target frameworks** | `net8.0`, `net9.0`, `net10.0` |
+| **Target frameworks** | `net9.0`, `net10.0` |
 | **License** | MIT |
 | **Repo / docs** | `github.com/ArchPillar/extensions` · Context7 `archpillar/extensions` |
 

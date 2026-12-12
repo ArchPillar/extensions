@@ -96,7 +96,7 @@ A user-interface translation library. Translatable strings are written once at t
 
 ## Requirements
 
-- .NET 8, 9, or 10
+- .NET 9 or 10 for the published packages (Mapper, Primitives, Localization); .NET 10 for Pipelines, Commands, Principal and Primitives.EntityFrameworkCore
 - C# 14
 
 ## License
