@@ -9,6 +9,49 @@ namespace ArchPillar.Extensions.Commands;
 public class CommandDispatcherTests
 {
     [Fact]
+    public async Task SendAsync_ResultBearingHandlerCompletesAsynchronously_ReturnsItsResultAsync()
+    {
+        using IHost host = CommandTestHost.Create(s => s.AddCommandHandler<YieldCount, int, YieldCountHandler>());
+
+        OperationResult<int> result = await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new YieldCount(Fail: false)));
+
+        Assert.Equal(OperationStatus.Ok, result.Status);
+        Assert.Equal(7, result.Value);
+    }
+
+    [Fact]
+    public async Task SendAsync_ResultBearingHandlerFaultsAsynchronously_ReturnsInternalServerErrorAsync()
+    {
+        using IHost host = CommandTestHost.Create(s => s.AddCommandHandler<YieldCount, int, YieldCountHandler>());
+
+        OperationResult<int> result = await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new YieldCount(Fail: true)));
+
+        Assert.Equal(OperationStatus.InternalServerError, result.Status);
+        Assert.IsType<InvalidOperationException>(result.Exception);
+    }
+
+    [Fact]
+    public async Task SendAsync_ResultBearingHandlerCancelledByTheDispatch_PropagatesAsync()
+    {
+        using var cancellation = new CancellationTokenSource();
+        await cancellation.CancelAsync();
+        using IHost host = CommandTestHost.Create(s => s.AddCommandHandler<YieldCount, int, YieldCountHandler>());
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new YieldCount(Fail: false), cancellation.Token)));
+    }
+
+    [Fact]
+    public async Task SendAsync_NoResultHandlerCompletesAsynchronously_ReturnsItsResultAsync()
+    {
+        using IHost host = CommandTestHost.Create(s => s.AddCommandHandler<YieldTouch, YieldTouchHandler>());
+
+        OperationResult result = await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new YieldTouch()));
+
+        Assert.Equal(OperationStatus.NoContent, result.Status);
+    }
+
+    [Fact]
     public async Task SendAsync_ResultBearingCommand_ReturnsCreatedAsync()
     {
         using IHost host = CommandTestHost.Create(s =>
@@ -361,5 +404,34 @@ public class CommandDispatcherTests
     {
         public Task<OperationResult<int>> HandleAsync(CountItems command, CancellationToken cancellationToken)
             => Task.FromResult(OperationResult.Ok(7));
+    }
+
+    // Completes after a yield, so the dispatch's async layers suspend.
+    private sealed record YieldCount(bool Fail) : ICommand<int>;
+
+    private sealed class YieldCountHandler : ICommandHandler<YieldCount, int>
+    {
+        public async Task<OperationResult<int>> HandleAsync(YieldCount command, CancellationToken cancellationToken)
+        {
+            await Task.Yield();
+            cancellationToken.ThrowIfCancellationRequested();
+            if (command.Fail)
+            {
+                throw new InvalidOperationException("Count failed.");
+            }
+
+            return OperationResult.Ok(7);
+        }
+    }
+
+    private sealed record YieldTouch : ICommand;
+
+    private sealed class YieldTouchHandler : ICommandHandler<YieldTouch>
+    {
+        public async Task<OperationResult> HandleAsync(YieldTouch command, CancellationToken cancellationToken)
+        {
+            await Task.Yield();
+            return OperationResult.NoContent();
+        }
     }
 }

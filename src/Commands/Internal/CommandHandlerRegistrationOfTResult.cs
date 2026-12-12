@@ -27,7 +27,7 @@ internal sealed class CommandHandlerRegistration<TCommand, TResult>() : CommandR
         return ((ICommandHandler<TCommand, TResult>)handler).ValidateAsync((TCommand)command, validation, cancellationToken);
     }
 
-    public override async Task<OperationResult> HandleAsync(
+    public override async ValueTask<OperationResult> HandleAsync(
         ICommandHandler handler,
         IDispatchable command,
         CancellationToken cancellationToken)
@@ -47,7 +47,7 @@ internal sealed class CommandHandlerRegistration<TCommand, TResult>() : CommandR
             cancellationToken);
     }
 
-    public override async Task<OperationResult> HandleBatchAsync(
+    public override async ValueTask<OperationResult> HandleBatchAsync(
         ICommandHandler batchHandler,
         IReadOnlyList<IDispatchable> commands,
         CancellationToken cancellationToken)

@@ -27,12 +27,12 @@ internal sealed class CommandHandlerRegistration<TCommand>() : CommandRegistrati
         return ((ICommandHandler<TCommand>)handler).ValidateAsync((TCommand)command, validation, cancellationToken);
     }
 
-    public override Task<OperationResult> HandleAsync(
+    public override ValueTask<OperationResult> HandleAsync(
         ICommandHandler handler,
         IDispatchable command,
         CancellationToken cancellationToken)
     {
-        return ((ICommandHandler<TCommand>)handler).HandleAsync((TCommand)command, cancellationToken);
+        return new(((ICommandHandler<TCommand>)handler).HandleAsync((TCommand)command, cancellationToken));
     }
 
     public override Task ValidateBatchAsync(
@@ -47,14 +47,14 @@ internal sealed class CommandHandlerRegistration<TCommand>() : CommandRegistrati
             cancellationToken);
     }
 
-    public override Task<OperationResult> HandleBatchAsync(
+    public override ValueTask<OperationResult> HandleBatchAsync(
         ICommandHandler batchHandler,
         IReadOnlyList<IDispatchable> commands,
         CancellationToken cancellationToken)
     {
-        return ((IBatchCommandHandler<TCommand>)batchHandler).HandleBatchAsync(
+        return new(((IBatchCommandHandler<TCommand>)batchHandler).HandleBatchAsync(
             new TypedBatch<TCommand>(commands),
-            cancellationToken);
+            cancellationToken));
     }
 
     public override OperationResult ComposeBatchResult(IReadOnlyList<OperationResult> itemResults)

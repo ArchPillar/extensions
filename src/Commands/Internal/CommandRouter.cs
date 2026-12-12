@@ -37,7 +37,7 @@ internal sealed class CommandRouter(IServiceProvider services) : IPipelineHandle
         return result is not null;
     }
 
-    private async Task<OperationResult> SendOneAsync(
+    private async ValueTask<OperationResult> SendOneAsync(
         CommandRegistration registration,
         IDispatchable command,
         CommandContext context,
@@ -56,7 +56,7 @@ internal sealed class CommandRouter(IServiceProvider services) : IPipelineHandle
             registration.CommandType, handler.GetType(), nameof(ICommandHandler<>.HandleAsync));
     }
 
-    private Task<OperationResult> SendBatchAsync(
+    private ValueTask<OperationResult> SendBatchAsync(
         CommandRegistration registration,
         IReadOnlyList<IDispatchable> commands,
         CommandContext context,
@@ -69,7 +69,7 @@ internal sealed class CommandRouter(IServiceProvider services) : IPipelineHandle
             : SendToBatchHandlerAsync(registration, batchHandler, commands, context, cancellationToken);
     }
 
-    private static async Task<OperationResult> SendToBatchHandlerAsync(
+    private static async ValueTask<OperationResult> SendToBatchHandlerAsync(
         CommandRegistration registration,
         ICommandHandler batchHandler,
         IReadOnlyList<IDispatchable> commands,
@@ -89,7 +89,7 @@ internal sealed class CommandRouter(IServiceProvider services) : IPipelineHandle
 
     // Every item is validated before any is handled, so an invalid item stops
     // the batch before it changes anything.
-    private async Task<OperationResult> SendItemByItemAsync(
+    private async ValueTask<OperationResult> SendItemByItemAsync(
         CommandRegistration registration,
         IReadOnlyList<IDispatchable> commands,
         CommandContext context,
@@ -123,7 +123,7 @@ internal sealed class CommandRouter(IServiceProvider services) : IPipelineHandle
 
     // Stops at the first failure: the items before it stay handled, so the
     // failure carries the failed item's index.
-    private static async Task<OperationResult> HandleItemsAsync(
+    private static async ValueTask<OperationResult> HandleItemsAsync(
         CommandRegistration registration,
         ICommandHandler handler,
         IReadOnlyList<IDispatchable> commands,

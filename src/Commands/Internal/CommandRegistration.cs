@@ -29,7 +29,10 @@ internal abstract class CommandRegistration(Type commandType)
         IValidationContext validation,
         CancellationToken cancellationToken);
 
-    public abstract Task<OperationResult> HandleAsync(
+    // ValueTask, here and through the router: when the handler completes
+    // synchronously, passing its result on allocates no task. Each is awaited
+    // once, at once.
+    public abstract ValueTask<OperationResult> HandleAsync(
         ICommandHandler handler,
         IDispatchable command,
         CancellationToken cancellationToken);
@@ -40,7 +43,7 @@ internal abstract class CommandRegistration(Type commandType)
         IValidationContext validation,
         CancellationToken cancellationToken);
 
-    public abstract Task<OperationResult> HandleBatchAsync(
+    public abstract ValueTask<OperationResult> HandleBatchAsync(
         ICommandHandler batchHandler,
         IReadOnlyList<IDispatchable> commands,
         CancellationToken cancellationToken);

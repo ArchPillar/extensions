@@ -159,7 +159,7 @@ A known limit: a middleware that sets a wrong-typed success *outside* a transact
 
 ## Result transport and exceptions
 
-`CommandContext.Result` (`OperationResult?`) is the slot middlewares populate. The router writes the handler's return value — a handler that returns `null` is a coding error, and the router writes a 500 `command_result_missing` naming the handler and the method instead (with the item's `index` in a batch), so the middlewares wrapping it see a failure to roll back on. (A handler that returns a `null` *task* fails on `await` with a `NullReferenceException`, which `ExceptionMiddleware` turns into a 500 like any throw.) `ExceptionMiddleware` writes an `OperationResult` synthesized from any thrown exception:
+`CommandContext.Result` (`OperationResult?`) is the slot middlewares populate. The router writes the handler's return value — a handler that returns `null` is a coding error, and the router writes a 500 `command_result_missing` naming the handler and the method instead (with the item's `index` in a batch), so the middlewares wrapping it see a failure to roll back on. (A handler that returns a `null` *task* fails with an exception, which `ExceptionMiddleware` turns into a 500 like any throw.) `ExceptionMiddleware` writes an `OperationResult` synthesized from any thrown exception:
 
 - `OperationException` carrying a failure (thrown via `throw OperationResult.NotFound(...)` or `Unwrap()`) → its carried `Result`, with the `Problem` body intact — even when it is an `OperationResult<TOther>` from a nested dispatch.
 - `OperationException` carrying a success → treated as an unhandled exception: `OperationResult.Failed(ex)`.
@@ -167,6 +167,8 @@ A known limit: a middleware that sets a wrong-typed success *outside* a transact
 - Any other exception → `OperationResult.Failed(ex)` (status 500, `Exception` captured at the top level, `Problem.Detail = ex.Message`).
 
 Dispatch validation and the `Result` setter guarantee the dispatcher a result whose success has the command's result type. The typed `SendAsync<TResult>` and `SendBatchAsync<TCommand, TResult>` return it through `WithResult<T>()`: a typed success as is, any failure lifted into the caller's result type. `SendAsync(IDispatchable)` and `SendBatchAsync<TCommand>` return it untyped, as it is.
+
+Inside, the registrations and the router pass results as `ValueTask<OperationResult>`, each awaited once, at once: when the handler completes synchronously, nothing between it and the dispatcher allocates a task. The public signatures stay `Task`. A handler's `ValidateAsync` returns a non-generic `Task`, which costs nothing when it completes synchronously and boxes the same as a `ValueTask` when it suspends. `HandleAsync` and `SendAsync` would save only when the handler completes synchronously, which a service's write rarely does, and would hand every handler author and every caller `ValueTask`'s await-once rule.
 
 ## Registrations and the registry
 
