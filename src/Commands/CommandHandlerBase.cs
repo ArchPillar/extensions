@@ -32,6 +32,9 @@ public abstract class CommandHandlerBase<TCommand> : ICommandHandler<TCommand>
     /// <summary>Returns a successful <see cref="OperationStatus.NoContent"/> result.</summary>
     protected static OperationResult NoContent() => OperationResult.NoContent();
 
+    /// <summary>Returns a successful <see cref="OperationStatus.NotModified"/> result: the command changed nothing.</summary>
+    protected static OperationResult NotModified() => OperationResult.NotModified();
+
     /// <inheritdoc cref="OperationResult.NotFound(string, string?, IReadOnlyDictionary{string, object?}?, string?)"/>
     protected static OperationFailure NotFound(string detail, string? type = null) => OperationResult.NotFound(detail, type);
 

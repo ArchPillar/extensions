@@ -4,6 +4,17 @@ using ArchPillar.Extensions.Operations;
 namespace ArchPillar.Extensions.Commands;
 
 /// <summary>
+/// Base of every handler interface: <see cref="ICommandHandler{TCommand}"/>,
+/// <see cref="ICommandHandler{TCommand, TResult}"/>,
+/// <see cref="IBatchCommandHandler{TCommand}"/> and
+/// <see cref="IBatchCommandHandler{TCommand, TResult}"/>. Application code
+/// implements one of those, never this directly.
+/// </summary>
+public interface ICommandHandler
+{
+}
+
+/// <summary>
 /// Handles a command that produces no payload — only a status carried in the
 /// returned <see cref="OperationResult"/>. The dispatcher still awaits the
 /// handler and returns the outcome to the caller.
@@ -16,16 +27,15 @@ namespace ArchPillar.Extensions.Commands;
 /// derive from <see cref="CommandHandlerBase{TCommand}"/>) to add per-command
 /// rules.
 /// </remarks>
-public interface ICommandHandler<in TCommand> : IRequestHandler
+public interface ICommandHandler<in TCommand> : ICommandHandler
     where TCommand : ICommand
 {
     /// <summary>
     /// Validates the command before <see cref="HandleAsync"/> runs. Errors
     /// accumulated on <paramref name="context"/> short-circuit the pipeline;
-    /// the resulting <see cref="OperationResult.Status"/> is the
-    /// highest-precedence status across the accumulated entries (auth-class
-    /// failures win over shape failures), defaulting to
-    /// <see cref="OperationStatus.BadRequest"/> for shape errors.
+    /// the resulting <see cref="OperationResult.Status"/> is the leading
+    /// error's status: <c>401</c> and <c>403</c> first, otherwise the smallest
+    /// (see <see cref="ValidationContextExtensions.ToFailureResult"/>).
     /// </summary>
     /// <param name="command">The command to validate.</param>
     /// <param name="context">A context for accumulating validation errors.</param>
@@ -51,7 +61,7 @@ public interface ICommandHandler<in TCommand> : IRequestHandler
 /// </summary>
 /// <typeparam name="TCommand">The command type.</typeparam>
 /// <typeparam name="TResult">The payload type returned on success.</typeparam>
-public interface ICommandHandler<in TCommand, TResult> : IRequestHandler
+public interface ICommandHandler<in TCommand, TResult> : ICommandHandler
     where TCommand : ICommand<TResult>
 {
     /// <inheritdoc cref="ICommandHandler{TCommand}.ValidateAsync"/>

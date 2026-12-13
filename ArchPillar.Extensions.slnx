@@ -15,6 +15,9 @@
     <Project Path="samples/Pipelines/Pipelines.HostSample/Pipelines.HostSample.csproj" />
   </Folder>
   <Folder Name="/samples/Commands/" />
+  <Folder Name="/samples/Commands/Commands.AspireSample/">
+    <Project Path="samples/Commands/Commands.AspireSample/Commands.AspireSample.csproj" />
+  </Folder>
   <Folder Name="/samples/Commands/Commands.HostSample/">
     <Project Path="samples/Commands/Commands.HostSample/Commands.HostSample.csproj" />
   </Folder>
@@ -102,6 +105,9 @@
   </Folder>
   <Folder Name="/src/Commands/">
     <Project Path="src/Commands/ArchPillar.Extensions.Commands.csproj" />
+  </Folder>
+  <Folder Name="/src/Commands.Testing/">
+    <Project Path="src/Commands.Testing/ArchPillar.Extensions.Commands.Testing.csproj" />
   </Folder>
   <Folder Name="/src/Primitives.EntityFrameworkCore/">
     <Project Path="src/Primitives.EntityFrameworkCore/ArchPillar.Extensions.Primitives.EntityFrameworkCore.csproj" />

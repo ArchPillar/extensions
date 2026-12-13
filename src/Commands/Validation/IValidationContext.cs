@@ -7,7 +7,7 @@ namespace ArchPillar.Extensions.Commands.Validation;
 /// <see cref="ICommandHandler{TCommand}.ValidateAsync"/> implementation.
 /// Validators add errors with an associated field; the dispatcher converts
 /// the accumulated entries into an <see cref="OperationProblem"/> at the
-/// boundary (errors keyed by field, top-level status by precedence).
+/// boundary (see <see cref="ValidationContextExtensions.ToFailureResult"/>).
 /// </summary>
 public interface IValidationContext
 {
@@ -21,11 +21,17 @@ public interface IValidationContext
     /// Adds an error to the context.
     /// </summary>
     /// <param name="field">
-    /// The field this error is attached to. <c>null</c> for top-level errors
-    /// (auth, etc.) — those promote to <see cref="OperationProblem.Title"/>
-    /// and <see cref="OperationProblem.Detail"/> at the boundary.
+    /// The field this error is attached to. <c>null</c> for an error about
+    /// the request as a whole (authentication, authorization, a missing
+    /// entity).
     /// </param>
-    /// <param name="error">The error to add.</param>
+    /// <param name="error">
+    /// The error to add. Its status is a client or server error status (400 to 599).
+    /// </param>
+    /// <exception cref="ArgumentException">
+    /// Thrown by <see cref="ValidationContext"/> when the error's status is
+    /// not from 400 through 599.
+    /// </exception>
     public void AddError(string? field, OperationError error);
 }
 

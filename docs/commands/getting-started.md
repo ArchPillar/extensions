@@ -97,7 +97,7 @@ A few patterns to notice:
   public override Task<OperationResult> HandleAsync(...) => Ok();
   ```
 
-- `EnsureFound(...)` throws an `OperationException(OperationStatus.NotFound, ...)`. The built-in `ExceptionMiddleware` catches it and writes the carried result back into the dispatch outcome — no need to write the early-return path manually.
+- `EnsureFound(...)` throws an `OperationException(OperationStatus.NotFound, ...)`. Built-in dispatch validation catches it and writes the carried result back into the dispatch outcome — no need to write the early-return path manually.
 
 - `validation.NotEmpty(...).Range(...)` chains; every helper returns the context so multiple checks accumulate.
 
@@ -112,7 +112,7 @@ services.AddCommandHandler<CreateOrder, Guid, CreateOrderHandler>();
 services.AddCommandHandler<CancelOrder, CancelOrderHandler>();
 ```
 
-`AddCommands()` registers the dispatcher, the shared pipeline, and the two built-in middlewares (telemetry, exception). Validation runs inside the router, so any user-added middleware you register after `AddCommands()` (transactions, unit-of-work, retry, locks) wraps both validation and the handler.
+`AddCommands()` registers the dispatcher, the shared pipeline, and the two built-in middlewares (telemetry, and dispatch validation, which also turns exceptions into results), which always run first. Validation runs inside the router, so any middleware you add (transactions, unit-of-work, retry, locks) wraps both validation and the handler. A command with no registered handler fails with a 500 whose problem type is `command_handler_missing`, before your middlewares run.
 
 ## 5. Dispatch
 
@@ -137,6 +137,8 @@ public sealed class OrdersEndpoints(ICommandDispatcher dispatcher)
 }
 ```
 
+To check a command without running it — a form validating before it submits — call `dispatcher.ValidateAsync(command)`: the same validation, the failure `SendAsync` would return or `Ok`, and no handler runs. See [Validate without handling](features.md#validate-without-handling).
+
 > The snippet above takes a `CreateOrder` directly to keep the walkthrough short. In production code, keep commands internal and map them from a wire-shape request DTO at the API boundary — see [`recommendations.md`](./recommendations.md) for the layered pattern.
 
 ## 6. Add a cross-cutting concern
@@ -144,21 +146,25 @@ public sealed class OrdersEndpoints(ICommandDispatcher dispatcher)
 Cross-cutting concerns are middlewares on the shared `Pipeline<CommandContext>` — there's no second mechanism to learn:
 
 ```csharp
-public sealed class TransactionMiddleware(OrderContext orderContext) : IPipelineMiddleware<CommandContext>
+public sealed class RejectionLoggingMiddleware(ILogger<RejectionLoggingMiddleware> logger)
+    : IPipelineMiddleware<CommandContext>
 {
     public async Task InvokeAsync(CommandContext context, PipelineDelegate<CommandContext> next, CancellationToken cancellationToken)
     {
-        await using var transaction = await orderContext.Database.BeginTransactionAsync(cancellationToken);
         await next(context, cancellationToken);
-        if (context.Result is { IsSuccess: true })
-            await transaction.CommitAsync(cancellationToken);
-        else
-            await transaction.RollbackAsync(cancellationToken);
+        if (context.Result is { } result && result.Status.IsClientError())
+        {
+            logger.LogInformation("{Command} was rejected with {Status}", context.CommandType.Name, result.Status);
+        }
     }
 }
 
-services.AddPipelineMiddleware<CommandContext, TransactionMiddleware>();
+services.AddPipelineMiddleware<CommandContext, RejectionLoggingMiddleware>();
 ```
+
+It logs rejections (4xx) only: the built-in telemetry already logs server errors with their exception (step 8).
+
+The middleware you will most likely write next is a database transaction. It has to cope with a handler that dispatches another command, so take the ready-made one in [`recommendations.md`](./recommendations.md#register-a-transaction-middleware-as-your-first-user-middleware): it begins a transaction only when none is active and gives a nested dispatch a savepoint.
 
 ## 7. Optional batch handler
 
@@ -195,21 +201,22 @@ services.AddBatchCommandHandler<CreateOrder, Guid, CreateOrderBatchHandler>();
 
 Every batch dispatch runs through the pipeline as a **single dispatch** — wrapping middleware (transactions, retry, telemetry) covers the whole group, so a transaction middleware commits or rolls back the entire batch atomically.
 
-Inside the router, two paths are chosen by what's registered. With a batch handler, the router calls its `ValidateAsync` then `HandleBatchAsync`. Without one, the router iterates the input list and runs the per-command `ICommandHandler<CreateOrder>` for each item — validation, then handler — bailing on the first validation or handler failure. Items already processed stay processed unless your wrapping middleware rolls them back.
+Inside the router, two paths are chosen by what's registered. With a batch handler, the router calls its `ValidateAsync` then `HandleBatchAsync`. Without one, the router runs the per-command `ICommandHandler<CreateOrder>` for each item: it validates every item first, with each item's errors keyed by its index (`[1].command.Customer`), and handles none if any item is invalid; then it handles each item, stopping at the first failure, which carries an `index` extension. Items already handled stay handled unless your wrapping middleware rolls them back. An empty batch returns `NotModified` with an empty list.
 
 ## 8. Observe with OpenTelemetry
 
 ```csharp
-builder.Services.AddOpenTelemetry().WithTracing(b => b
-    .AddSource(CommandActivitySource.Name)
-    .AddOtlpExporter());
+builder.Services.AddOpenTelemetry()
+    .WithTracing(b => b.AddSource(CommandTelemetry.Name))
+    .WithMetrics(b => b.AddMeter(CommandTelemetry.Name))
+    .UseOtlpExporter();
 ```
 
-Every dispatch becomes an `Activity` named `Commands.<CommandTypeName>` with a `command.type` tag.
+Every dispatch becomes an `Activity` named `Commands.<CommandTypeName>` with a `command.type` tag, and a measurement on the `archpillar.commands.dispatch.duration` histogram, tagged with the command type, status and dispatch kind. It is also logged in the `ArchPillar.Extensions.Commands` category: a Debug line per dispatch with its status and elapsed time, and an Error line, with the exception, for every server error. Telemetry needs logging and metrics registered; every host has both, and a bare `ServiceCollection` calls `AddLogging()` and `AddMetrics()`.
 
 ## 9. Validate handlers at startup (optional)
 
-Off by default to keep startup fast. Turn it on when you want missing-handler errors to surface up front rather than at first dispatch:
+Off by default to keep startup fast. Turn it on when you want a registered handler that can't be constructed (a missing dependency), or a batch handler without its command handler, to surface up front rather than at first dispatch:
 
 ```csharp
 using var host = builder.Build();
@@ -217,4 +224,4 @@ host.Services.ValidateCommandRegistrations();   // throws on the first handler t
 await host.RunAsync();
 ```
 
-The extension creates a scope and resolves every registered handler from DI, throwing `InvalidOperationException` with the offending command type's full name on the first failure. If every handler resolves cleanly, the call returns and the host continues to start.
+The extension fails when a batch handler is registered without its command handler, then creates a scope and resolves every registered command handler and batch handler from DI, throwing `InvalidOperationException` with the offending command type's full name on the first failure. If every handler resolves cleanly, the call returns and the host continues to start. It checks only what you registered: a command you never registered still fails at dispatch, with `command_handler_missing`.

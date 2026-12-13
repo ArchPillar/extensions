@@ -7,8 +7,8 @@ Demonstrates ArchPillar.Extensions.Commands inside a `Microsoft.Extensions.Hosti
 - Handlers derived from `CommandHandlerBase<TCommand[, TResult]>` using the status factories (`Ok`/`Created`/`NotFound`) and assert helpers (`EnsureFound`).
 - Per-handler validation via the `IValidationContext` fluent helpers.
 - Implicit conversion of `OperationResult` to `Task<OperationResult>` on the sync `NoContent()` return path.
-- `throw OperationResult` — unwrapped to an `OperationException`, caught by the exception middleware and turned back into an `OperationResult`.
-- Telemetry: every dispatch produces an `Activity` on `CommandActivitySource.Name`.
+- `throw OperationResult` — unwrapped to an `OperationException`, caught by dispatch validation and turned back into an `OperationResult`.
+- Telemetry: every dispatch produces an `Activity` on `CommandTelemetry.Name`.
 - Optional batch handler: `CreateOrderBatchHandler` for atomic bulk inserts — one invalid item rejects the whole batch.
 
 ## Running

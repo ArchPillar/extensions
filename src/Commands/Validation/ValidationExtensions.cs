@@ -253,8 +253,7 @@ public static class ValidationExtensions
     public static IValidationContext Authenticate(
         this IValidationContext context,
         bool condition,
-        string? detail = null,
-        [CallerArgumentExpression(nameof(condition))] string? rule = null)
+        string? detail = null)
     {
         ArgumentNullException.ThrowIfNull(context);
 
@@ -263,8 +262,7 @@ public static class ValidationExtensions
             context.AddError(null, new OperationError(
                 "unauthorized",
                 detail ?? "Authentication is required.",
-                OperationStatus.Unauthorized,
-                rule is null ? null : new Dictionary<string, object?> { ["rule"] = rule }));
+                OperationStatus.Unauthorized));
         }
 
         return context;
@@ -274,8 +272,7 @@ public static class ValidationExtensions
     public static IValidationContext Authorize(
         this IValidationContext context,
         bool condition,
-        string? detail = null,
-        [CallerArgumentExpression(nameof(condition))] string? rule = null)
+        string? detail = null)
     {
         ArgumentNullException.ThrowIfNull(context);
 
@@ -283,9 +280,8 @@ public static class ValidationExtensions
         {
             context.AddError(null, new OperationError(
                 "forbidden",
-                detail ?? (rule is null ? "Not authorized." : $"Not authorized: {rule}."),
-                OperationStatus.Forbidden,
-                rule is null ? null : new Dictionary<string, object?> { ["rule"] = rule }));
+                detail ?? "Not authorized.",
+                OperationStatus.Forbidden));
         }
 
         return context;
@@ -295,8 +291,7 @@ public static class ValidationExtensions
     public static IValidationContext Conflict(
         this IValidationContext context,
         bool condition,
-        string? detail = null,
-        [CallerArgumentExpression(nameof(condition))] string? rule = null)
+        string? detail = null)
     {
         ArgumentNullException.ThrowIfNull(context);
 
@@ -305,8 +300,7 @@ public static class ValidationExtensions
             context.AddError(null, new OperationError(
                 "conflict",
                 detail ?? "Conflict with current state.",
-                OperationStatus.Conflict,
-                rule is null ? null : new Dictionary<string, object?> { ["rule"] = rule }));
+                OperationStatus.Conflict));
         }
 
         return context;
@@ -317,6 +311,10 @@ public static class ValidationExtensions
     /// <paramref name="status"/>, <paramref name="type"/>, and
     /// <paramref name="detail"/> when <paramref name="condition"/> is <c>false</c>.
     /// </summary>
+    /// <remarks>
+    /// <paramref name="status"/> is a client or server error status (400 to 599); recording
+    /// any other status throws <see cref="ArgumentException"/>.
+    /// </remarks>
     public static IValidationContext Require(
         this IValidationContext context,
         bool condition,
