@@ -87,19 +87,27 @@ jobs:
       - name: Install NativeAOT prerequisites
         run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev
 
-      # The samples self-validate: they print OK/BROKEN and return exit 0 only when every embed/file/satellite
-      # translation resolved, so a non-zero exit (a trimmer or AOT regression in the library) fails the job.
+      # The samples self-validate: they print OK/BROKEN and return exit 0 only when every check passed (for
+      # Localization, every embed/file/satellite translation resolved; for Commands, every dispatch path), so a
+      # non-zero exit (a trimmer or AOT regression in the library) fails the job. A trim or AOT warning fails the
+      # publish itself: Release turns warnings into errors, and the NativeAOT compiler honours that.
       - name: Publish and run the trim + single-file sample
         run: |
           dotnet publish samples/Localization/Localization.TrimSample/Localization.TrimSample.csproj \
             -c Release -r linux-x64 --self-contained true -o artifacts/trim
           ./artifacts/trim/TrimSample
 
-      - name: Publish and run the NativeAOT sample
+      - name: Publish and run the Localization NativeAOT sample
         run: |
           dotnet publish samples/Localization/Localization.AotSample/Localization.AotSample.csproj \
             -c Release -r linux-x64 -o artifacts/aot
           ./artifacts/aot/AotSample
+
+      - name: Publish and run the Commands NativeAOT sample
+        run: |
+          dotnet publish samples/Commands/Commands.AotSample/Commands.AotSample.csproj \
+            -c Release -r linux-x64 -o artifacts/commands-aot
+          ./artifacts/commands-aot/Commands.AotSample
 
   wasm-publish:
     name: Blazor WASM hosted publish

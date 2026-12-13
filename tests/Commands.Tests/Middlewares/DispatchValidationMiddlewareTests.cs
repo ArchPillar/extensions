@@ -257,6 +257,42 @@ public class DispatchValidationMiddlewareTests
     }
 
     [Fact]
+    public async Task SendAsync_RetryAfterAValidationFailure_KeepsTheErrorsAndSkipsTheHandlerAsync()
+    {
+        var log = new DispatchLog();
+        using IHost host = CommandTestHost.Create(services =>
+        {
+            services.AddSingleton(log);
+            services.AddPipelineMiddleware<CommandContext, RetryOnFailureMiddleware>();
+            services.AddCommandHandler<Hesitant, HesitantHandler>();
+        });
+
+        OperationResult result = await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new Hesitant()));
+
+        // The second validation adds nothing, yet the first run's error still fails the dispatch.
+        Assert.Equal(2, log.Validations);
+        Assert.Equal(OperationStatus.BadRequest, result.Status);
+        Assert.Equal(0, log.Handled);
+    }
+
+    [Fact]
+    public async Task SendAsync_HandlerDispatchesNestedCommand_RunsTheUserMiddlewaresForBothAsync()
+    {
+        var log = new DispatchLog();
+        using IHost host = CommandTestHost.Create(services =>
+        {
+            services.AddSingleton(log);
+            services.AddPipelineMiddleware<CommandContext, CommandTypeRecordingMiddleware>();
+            services.AddCommandHandler<Outer, OuterHandler>();
+            services.AddCommandHandler<Inner, InnerHandler>();
+        });
+
+        await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new Outer()));
+
+        Assert.Equal([typeof(Outer), typeof(Inner)], log.CommandTypes);
+    }
+
+    [Fact]
     public async Task SendAsync_HandlerDispatchesNestedCommand_BothSucceedWithTheirOwnSpansAsync()
     {
         using var recorder = new CommandActivityRecorder();
@@ -396,6 +432,25 @@ public class DispatchValidationMiddlewareTests
         }
     }
 
+    private sealed record Hesitant : ICommand;
+
+    // Its validation fails only on the first call.
+    private sealed class HesitantHandler(DispatchLog log) : CommandHandlerBase<Hesitant>
+    {
+        public override Task ValidateAsync(Hesitant command, IValidationContext context, CancellationToken cancellationToken)
+        {
+            log.Validations++;
+            context.Must(log.Validations > 1, "not_yet", "The first validation fails.", "attempt");
+            return Task.CompletedTask;
+        }
+
+        public override Task<OperationResult> HandleAsync(Hesitant command, CancellationToken cancellationToken)
+        {
+            log.Handled++;
+            return NoContent();
+        }
+    }
+
     private sealed record Outer : ICommand;
 
     private sealed record Inner : ICommand;
@@ -440,7 +495,13 @@ public class DispatchValidationMiddlewareTests
     {
         public int MiddlewareCalls { get; set; }
 
+        public int Validations { get; set; }
+
+        public int Handled { get; set; }
+
         public List<string> TransactionOutcomes { get; } = [];
+
+        public List<Type> CommandTypes { get; } = [];
     }
 
     // Commits on a successful result, rolls back on a failure or an exception,
@@ -488,6 +549,28 @@ public class DispatchValidationMiddlewareTests
         {
             log.MiddlewareCalls++;
             return next(context, cancellationToken);
+        }
+    }
+
+    private sealed class CommandTypeRecordingMiddleware(DispatchLog log) : IPipelineMiddleware<CommandContext>
+    {
+        public Task InvokeAsync(CommandContext context, PipelineDelegate<CommandContext> next, CancellationToken cancellationToken = default)
+        {
+            log.CommandTypes.Add(context.CommandType);
+            return next(context, cancellationToken);
+        }
+    }
+
+    // Retries a failed result, which the guide advises against: a validation failure is not transient.
+    private sealed class RetryOnFailureMiddleware : IPipelineMiddleware<CommandContext>
+    {
+        public async Task InvokeAsync(CommandContext context, PipelineDelegate<CommandContext> next, CancellationToken cancellationToken = default)
+        {
+            await next(context, cancellationToken);
+            if (context.Result is { IsFailure: true })
+            {
+                await next(context, cancellationToken);
+            }
         }
     }
 

@@ -6,7 +6,9 @@ and [`ArchPillar.Extensions.Primitives`](https://www.nuget.org/packages/ArchPill
 Commands flow through a single shared pipeline; cross-cutting concerns
 (validation, transactions, logging) plug in as middlewares. Handlers are
 registered with `Microsoft.Extensions.DependencyInjection`. AOT/trim-safe — no
-runtime reflection, no `MakeGenericMethod`, no source generators required.
+runtime reflection, no `MakeGenericMethod`, no source generators required. The
+[AOT sample](https://github.com/ArchPillar/extensions/tree/main/samples/Commands/Commands.AotSample)
+proves it: CI publishes it as a NativeAOT binary and runs every dispatch path.
 
 ## Why?
 

@@ -91,6 +91,9 @@ public class ValidationExtensionsTests
 
         ValidationEntry entry = Assert.Single(ctx.Entries);
         Assert.Equal("too_long", entry.Error.Type);
+        Assert.NotNull(entry.Error.Extensions);
+        Assert.Equal(3, entry.Error.Extensions["max"]);
+        Assert.Equal(6, entry.Error.Extensions["length"]);
     }
 
     [Fact]
@@ -114,6 +117,8 @@ public class ValidationExtensionsTests
 
         ValidationEntry entry = Assert.Single(ctx.Entries);
         Assert.Equal("invalid_format", entry.Error.Type);
+        Assert.NotNull(entry.Error.Extensions);
+        Assert.Equal(@"^\d+$", entry.Error.Extensions["pattern"]);
     }
 
     [Fact]

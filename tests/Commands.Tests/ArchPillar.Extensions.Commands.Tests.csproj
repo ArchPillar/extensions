@@ -19,6 +19,14 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Read by FeatureMapTests: the feature map, the feature guide it mirrors,
+         and the NativeAOT sample whose checks it names. -->
+    <None Include="..\..\docs\commands\features.md" Link="FeatureMap\features.md" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\docs\commands\internals\feature-tests.md" Link="FeatureMap\feature-tests.md" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\samples\Commands\Commands.AotSample\Program.cs" Link="FeatureMap\AotSample.Program.cs" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\Commands\ArchPillar.Extensions.Commands.csproj" />
     <ProjectReference Include="..\..\src\Commands.Testing\ArchPillar.Extensions.Commands.Testing.csproj" />
     <ProjectReference Include="..\..\src\Primitives\ArchPillar.Extensions.Primitives.csproj" />

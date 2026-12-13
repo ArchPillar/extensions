@@ -70,6 +70,7 @@ public class ValidateDispatchTests
         OperationResult result = await host.Services.DispatchAsync(dispatcher => dispatcher.ValidateAsync(new Rename(RenameHandler.Missing)));
 
         Assert.Equal(OperationStatus.NotFound, result.Status);
+        Assert.Equal(RenameHandler.MissingDetail, result.Problem?.Detail);
     }
 
     [Fact]
@@ -93,6 +94,26 @@ public class ValidateDispatchTests
         await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new Rename("notes")));
 
         Assert.Equal([true, false], log.SeenValidateOnly);
+    }
+
+    [Fact]
+    public async Task SendAsync_StateChangedAfterValidating_ValidatesAgainAndFailsAsync()
+    {
+        var log = new DispatchLog();
+        var seats = new Seats();
+        using IHost host = BuildHost(log, services =>
+        {
+            services.AddSingleton(seats);
+            services.AddCommandHandler<Book, BookHandler>();
+        });
+
+        OperationResult validated = await host.Services.DispatchAsync(dispatcher => dispatcher.ValidateAsync(new Book("A1")));
+        seats.Taken.Add("A1");
+        OperationResult sent = await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new Book("A1")));
+
+        Assert.Equal(OperationStatus.Ok, validated.Status);
+        Assert.Equal(OperationStatus.Conflict, sent.Status);
+        Assert.Equal(0, log.Handled);
     }
 
     [Fact]
@@ -272,13 +293,14 @@ public class ValidateDispatchTests
     private sealed class RenameHandler(DispatchLog log) : CommandHandlerBase<Rename>
     {
         public const string Missing = "missing";
+        public const string MissingDetail = "No such name.";
         public const string Throws = "throws";
 
         public override Task ValidateAsync(Rename command, IValidationContext context, CancellationToken cancellationToken)
         {
             if (command.Name == Missing)
             {
-                throw OperationResult.NotFound("No such name.");
+                throw OperationResult.NotFound(MissingDetail);
             }
 
             if (command.Name == Throws)
@@ -309,6 +331,30 @@ public class ValidateDispatchTests
         {
             log.Handled++;
             return Created(Guid.NewGuid());
+        }
+    }
+
+    private sealed record Book(string Seat) : ICommand;
+
+    // The persisted state the validator reads, changed between the two dispatches.
+    private sealed class Seats
+    {
+        public HashSet<string> Taken { get; } = [];
+    }
+
+    private sealed class BookHandler(Seats seats, DispatchLog log) : CommandHandlerBase<Book>
+    {
+        public override Task ValidateAsync(Book command, IValidationContext context, CancellationToken cancellationToken)
+        {
+            context.Conflict(!seats.Taken.Contains(command.Seat), "The seat is taken.");
+            return Task.CompletedTask;
+        }
+
+        public override Task<OperationResult> HandleAsync(Book command, CancellationToken cancellationToken)
+        {
+            seats.Taken.Add(command.Seat);
+            log.Handled++;
+            return NoContent();
         }
     }
 

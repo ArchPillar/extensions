@@ -1,3 +1,4 @@
+using System.Reflection;
 using ArchPillar.Extensions.Commands.Testing;
 using ArchPillar.Extensions.Commands.Validation;
 using ArchPillar.Extensions.Operations;
@@ -10,6 +11,7 @@ public class CommandHandlerBaseTests
     public enum Outcome
     {
         Success,
+        Ok,
         NotFound,
         Unauthorized,
         Forbidden,
@@ -22,6 +24,7 @@ public class CommandHandlerBaseTests
 
     [Theory]
     [InlineData(Outcome.Success, OperationStatus.Accepted)]
+    [InlineData(Outcome.Ok, OperationStatus.Ok)]
     [InlineData(Outcome.NotFound, OperationStatus.NotFound)]
     [InlineData(Outcome.Unauthorized, OperationStatus.Unauthorized)]
     [InlineData(Outcome.Forbidden, OperationStatus.Forbidden)]
@@ -41,6 +44,7 @@ public class CommandHandlerBaseTests
 
     [Theory]
     [InlineData(Outcome.Success, OperationStatus.Accepted)]
+    [InlineData(Outcome.Ok, OperationStatus.Ok)]
     [InlineData(Outcome.NotFound, OperationStatus.NotFound)]
     [InlineData(Outcome.Unauthorized, OperationStatus.Unauthorized)]
     [InlineData(Outcome.Forbidden, OperationStatus.Forbidden)]
@@ -56,6 +60,16 @@ public class CommandHandlerBaseTests
         OperationResult<int> result = await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new RespondWithNumber(outcome)));
 
         Assert.Equal(expected, result.Status);
+    }
+
+    [Fact]
+    public void ValidateAsync_DeclaredByTheBaseClasses_IsAbstract()
+    {
+        MethodInfo? noResult = typeof(CommandHandlerBase<>).GetMethod(nameof(CommandHandlerBase<>.ValidateAsync));
+        MethodInfo? resultBearing = typeof(CommandHandlerBase<,>).GetMethod(nameof(CommandHandlerBase<,>.ValidateAsync));
+
+        Assert.True(noResult?.IsAbstract);
+        Assert.True(resultBearing?.IsAbstract);
     }
 
     private sealed record Respond(Outcome Outcome) : ICommand;
@@ -75,6 +89,7 @@ public class CommandHandlerBaseTests
 
             OperationResult result = command.Outcome switch
             {
+                Outcome.Ok => Ok(),
                 Outcome.NotFound => NotFound("Missing."),
                 Outcome.Unauthorized => Unauthorized("Sign in first."),
                 Outcome.Forbidden => Forbidden("Not yours."),
@@ -101,6 +116,7 @@ public class CommandHandlerBaseTests
 
             OperationResult<int> result = command.Outcome switch
             {
+                Outcome.Ok => Ok(42),
                 Outcome.NotFound => NotFound("Missing."),
                 Outcome.Unauthorized => Unauthorized("Sign in first."),
                 Outcome.Forbidden => Forbidden("Not yours."),
