@@ -10,6 +10,7 @@ namespace Oracle.Fakes;
 public interface IOrderStore
 {
     Guid Create(string customerId, int quantity);
+    bool Exists(Guid orderId);
     bool Cancel(Guid orderId); // false when no order has that id
 }
 
@@ -45,8 +46,8 @@ Write the command side of an order service:
 ## 2. UnitOfWork.cs — namespace `Oracle.UnitOfWork`
 
 Every command dispatched in the app must run inside a unit of work: begin before the command is
-validated and handled, commit when the dispatch succeeded, roll back when it failed (including a
-failure the handler returned rather than threw). The caller still gets the dispatch's own result.
+validated and handled, commit when the dispatch succeeded, roll back when it failed, whether the
+handler returned a failure or threw. The caller still gets the dispatch's own result.
 - Write the cross-cutting piece, named `UnitOfWorkMiddleware`, using `IUnitOfWork`.
 - `public static class UnitOfWorkModule` with `public static IServiceCollection AddUnitOfWork(IServiceCollection services)`
   registering it (the host registers `IUnitOfWork` and the command handlers).

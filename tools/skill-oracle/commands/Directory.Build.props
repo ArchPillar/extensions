@@ -12,5 +12,9 @@
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
     <EnforceCodeStyleInBuild>false</EnforceCodeStyleInBuild>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <!-- The local-feed packages always carry the same version, and NuGet never re-extracts a version
+         it already holds: restoring into the machine-wide cache would keep testing the first pack.
+         A project-local folder, emptied with obj/, makes a repack take effect. -->
+    <RestorePackagesPath>$(MSBuildThisFileDirectory)obj\packages\</RestorePackagesPath>
   </PropertyGroup>
 </Project>

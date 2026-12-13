@@ -13,6 +13,11 @@ public sealed class InMemoryOrderStore : IOrderStore
         return id;
     }
 
+    public bool Exists(Guid orderId)
+    {
+        return _orders.Contains(orderId);
+    }
+
     public bool Cancel(Guid orderId)
     {
         return _orders.Remove(orderId);

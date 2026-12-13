@@ -1,4 +1,4 @@
-// SKILL-GENERATED (archpillar-commands). Scenario: a middleware that runs every command dispatch inside an IUnitOfWork, committing on success and rolling back on any failure.
+// SKILL-GENERATED (archpillar-commands). Scenario: run every command dispatch inside a unit of work that commits on success and rolls back on failure.
 // Regenerate by giving a fresh agent tools/skill-oracle/commands/scenarios.md and the skill, in an
 // isolated folder outside the repository.
 
@@ -22,8 +22,7 @@ public sealed class UnitOfWorkMiddleware(IUnitOfWork unitOfWork) : IPipelineMidd
         return RunInUnitOfWorkAsync(context, next, cancellationToken);
     }
 
-    private async Task RunInUnitOfWorkAsync(
-        CommandContext context, PipelineDelegate<CommandContext> next, CancellationToken cancellationToken)
+    private async Task RunInUnitOfWorkAsync(CommandContext context, PipelineDelegate<CommandContext> next, CancellationToken cancellationToken)
     {
         await unitOfWork.BeginAsync(cancellationToken);
         try
@@ -36,6 +35,7 @@ public sealed class UnitOfWorkMiddleware(IUnitOfWork unitOfWork) : IPipelineMidd
             throw;
         }
 
+        // Failures come back as results, not exceptions: commit only a successful one.
         if (context.Result is { IsSuccess: true })
         {
             await unitOfWork.CommitAsync(cancellationToken);
@@ -51,6 +51,7 @@ public static class UnitOfWorkModule
 {
     public static IServiceCollection AddUnitOfWork(IServiceCollection services)
     {
+        services.AddCommands();
         services.AddPipelineMiddleware<CommandContext, UnitOfWorkMiddleware>();
         return services;
     }

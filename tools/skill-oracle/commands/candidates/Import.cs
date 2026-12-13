@@ -1,4 +1,4 @@
-// SKILL-GENERATED (archpillar-commands). Scenario: bulk product import dispatched as one all-or-nothing batch and stored with a single IProductStore.AddRange call.
+// SKILL-GENERATED (archpillar-commands). Scenario: import products in bulk as one batch dispatch stored with a single AddRange call.
 // Regenerate by giving a fresh agent tools/skill-oracle/commands/scenarios.md and the skill, in an
 // isolated folder outside the repository.
 
@@ -16,8 +16,8 @@ public sealed class ImportProductHandler(IProductStore store) : CommandHandlerBa
 {
     public override Task ValidateAsync(ImportProduct command, IValidationContext validation, CancellationToken cancellationToken)
     {
-        validation.NotBlank(command.Sku);
-        validation.NotBlank(command.Name);
+        validation.NotBlank(command.Sku)
+                  .NotBlank(command.Name);
         return Task.CompletedTask;
     }
 
@@ -34,8 +34,8 @@ public sealed class ImportProductsHandler(IProductStore store) : IBatchCommandHa
     {
         for (var i = 0; i < commands.Count; i++)
         {
-            validation.NotBlank(commands[i].Sku, field: $"[{i}].Sku");
-            validation.NotBlank(commands[i].Name, field: $"[{i}].Name");
+            validation.NotBlank(commands[i].Sku, field: $"[{i}].Sku")
+                      .NotBlank(commands[i].Name, field: $"[{i}].Name");
         }
 
         return Task.CompletedTask;

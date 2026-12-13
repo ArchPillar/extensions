@@ -1,4 +1,4 @@
-// SKILL-GENERATED (archpillar-commands). Scenario: order commands that create a validated order and cancel an order (unknown = not found) through IOrderStore.
+// SKILL-GENERATED (archpillar-commands). Scenario: create and cancel orders as commands, with validation failures and not-found results.
 // Regenerate by giving a fresh agent tools/skill-oracle/commands/scenarios.md and the skill, in an
 // isolated folder outside the repository.
 
@@ -18,22 +18,25 @@ public sealed class CreateOrderHandler(IOrderStore store) : CommandHandlerBase<C
 {
     public override Task ValidateAsync(CreateOrder command, IValidationContext validation, CancellationToken cancellationToken)
     {
-        validation.NotBlank(command.CustomerId);
-        validation.Range(command.Quantity, 1, 100);
+        validation.NotBlank(command.CustomerId)
+                  .Range(command.Quantity, 1, 100);
         return Task.CompletedTask;
     }
 
     public override Task<OperationResult<Guid>> HandleAsync(CreateOrder command, CancellationToken cancellationToken)
     {
-        var orderId = store.Create(command.CustomerId, command.Quantity);
+        Guid orderId = store.Create(command.CustomerId, command.Quantity);
         return Created(orderId);
     }
 }
 
 public sealed class CancelOrderHandler(IOrderStore store) : CommandHandlerBase<CancelOrder>
 {
+    private const string OrderNotFound = "Order not found.";
+
     public override Task ValidateAsync(CancelOrder command, IValidationContext validation, CancellationToken cancellationToken)
     {
+        validation.Require(store.Exists(command.OrderId), OperationStatus.NotFound, "not_found", OrderNotFound);
         return Task.CompletedTask;
     }
 
@@ -41,7 +44,7 @@ public sealed class CancelOrderHandler(IOrderStore store) : CommandHandlerBase<C
     {
         if (!store.Cancel(command.OrderId))
         {
-            return NotFound("Order not found.");
+            return NotFound(OrderNotFound);
         }
 
         return NoContent();

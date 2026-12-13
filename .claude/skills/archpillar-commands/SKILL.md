@@ -119,7 +119,7 @@ These are the MediatR habits to unlearn.
 6. **Cross-cutting concerns are `IPipelineMiddleware<CommandContext>`, registered with
    `services.AddPipelineMiddleware<CommandContext, TMiddleware>()`.** There is no generic
    `IPipelineBehavior<TRequest, TResponse>`: one pipeline serves every command; target one with
-   `context.Command is CreateOrder` or `context.CommandType`. Yours run after the built-ins, in
+   `context.CommandType` (`context.Command` is null in a batch). Yours run after the built-ins, in
    registration order (before or after `AddCommands()` makes no difference). Never call Pipelines'
    `AddPipeline<CommandContext, …>()` — it replaces the command pipeline and drops the built-ins.
 7. **A middleware decides from `context.Result`, because failures do not throw.** "Commit unless
@@ -201,10 +201,6 @@ builder.Services.AddPipelineMiddleware<CommandContext, AuditMiddleware>();
 WebApplication app = builder.Build();
 app.Services.ValidateCommandRegistrations(); // every registered handler resolves, or startup fails
 
-// Reads skip the dispatcher.
-app.MapGet("/notes/{id:guid}", (Guid id, NoteStore store) =>
-    store.Notes.TryGetValue(id, out Note? note) ? Results.Ok(note) : Results.NotFound());
-
 // Writes: bind a request DTO, map it to the command, dispatch, map the result.
 app.MapPost("/notes", async (NoteRequest request, ICommandDispatcher dispatcher, CancellationToken cancellationToken) =>
 {
@@ -215,13 +211,6 @@ app.MapPost("/notes", async (NoteRequest request, ICommandDispatcher dispatcher,
         : result.ToProblemResult();
 });
 
-// Dry run: the same pipeline and validation; no handler runs.
-app.MapPost("/notes/validate", async (NoteRequest request, ICommandDispatcher dispatcher, CancellationToken cancellationToken) =>
-{
-    OperationResult result = await dispatcher.ValidateAsync(
-        new CreateNote(request.Title ?? "", request.Body ?? ""), cancellationToken);
-    return result.IsSuccess ? Results.NoContent() : result.ToProblemResult();
-});
 
 app.MapPost("/notes/{id:guid}/archive", async (Guid id, ICommandDispatcher dispatcher, CancellationToken cancellationToken) =>
 {
@@ -315,8 +304,7 @@ id returns `404`; archiving twice returns `409`.
 | Value at an internal call site | `await dispatcher.SendAsync(command).UnwrapAsync()` / `result.Unwrap()` | Throws `OperationException` on failure |
 | Pass a nested failure on | `nested.WithResult<TOther>()` | Failure of any type → your result type |
 | Empty batch | `SendBatchAsync` → `NotModified`; `ValidateBatchAsync` → `Ok` | No handler lookup, no middleware, no span |
-| Bulk write | `IBatchCommandHandler<X[, TResult]>` + `AddBatchCommandHandler<X[, TResult], THandler>()` | Owns validation (index your `field:`) and handling; all-or-nothing |
-| Startup check | `app.Services.ValidateCommandRegistrations()` | Batch handler without its command handler, or a handler that cannot resolve, fails at startup |
+
 | Export telemetry (OpenTelemetry packages) | `.WithTracing(tracing => tracing.AddSource(CommandTelemetry.Name))` · `.WithMetrics(metrics => metrics.AddMeter(CommandTelemetry.Name))` | Span `Commands.<TypeName>`, tag `command.type`; the histogram count is the throughput — add no counter |
 | Broken dispatch | 500 `command_handler_missing` · `command_result_missing` · `command_result_type_mismatch` | Not registered · middleware or handler produced no result · middleware set a wrong-typed success |
 
@@ -336,63 +324,26 @@ id returns `404`; archiving twice returns `409`.
 
 ## Validate by dispatching
 
-The cheap, high-value gate is that the container builds and every handler resolves:
-`ValidateCommandRegistrations()` at startup or in a test. It cannot see a command you never
-registered — that fails only at dispatch — so dispatch each command at least once in a test, through
-the dispatcher rather than by calling `HandleAsync` directly (a direct call skips validation,
-middlewares, and scopes). The `ArchPillar.Extensions.Commands.Testing` add-on gives a real host:
-
-```csharp
-using ArchPillar.Extensions.Commands;
-using ArchPillar.Extensions.Commands.Testing;
-using ArchPillar.Extensions.Operations;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
-using Xunit;
-
-public sealed class CreateNoteTests
-{
-    [Fact]
-    public async Task SendAsync_BlankTitle_ReturnsBadRequest()
-    {
-        using IHost host = CommandTestHost.Create(services =>   // AddCommands() + ValidateOnBuild/ValidateScopes
-        {
-            services.AddSingleton<NoteStore>();
-            services.AddCommandHandler<CreateNote, Guid, CreateNoteHandler>();
-        });
-        host.Services.ValidateCommandRegistrations();
-
-        OperationResult<Guid> result = await host.Services.DispatchAsync(   // one fresh scope per call
-            dispatcher => dispatcher.SendAsync(new CreateNote("", "body")));
-
-        Assert.Equal(OperationStatus.BadRequest, result.Status);
-    }
-}
-```
-
-`DispatchAsync` extends `IServiceProvider`, so it also works on `WebApplicationFactory.Services`.
-To assert on telemetry, `new CommandActivityRecorder()` then `recorder.For<TCommand>()`; for logs
-and durations use `Microsoft.Extensions.Diagnostics.Testing` (`AddFakeLogging()`,
-`MetricCollector<double>`).
+Get the container to build and every handler to resolve once: `ValidateCommandRegistrations()`
+at startup or in a test. It cannot see a command you never registered, so dispatch each command at
+least once in a test, through the dispatcher (calling `HandleAsync` directly skips validation and
+middlewares). `ArchPillar.Extensions.Commands.Testing` gives a real host:
+`using IHost host = CommandTestHost.Create(services => ...register...);` (it calls `AddCommands()`
+and turns on `ValidateOnBuild`), then `await host.Services.DispatchAsync(dispatcher =>
+dispatcher.SendAsync(command))`, one fresh scope per call (it also works on
+`WebApplicationFactory.Services`). `CommandActivityRecorder` captures spans; for logs and durations
+use `Microsoft.Extensions.Diagnostics.Testing` (`AddFakeLogging()`, `MetricCollector<double>`).
 
 ## NativeAOT and trimming
 
-**Supported, and certified by CI.** The package is marked trimmable and AOT-compatible, and dispatch
-uses no reflection: each `AddCommandHandler<…>` closes its generic types at the call site (no
-assembly scanning, no `MakeGenericMethod`). CI publishes `samples/Commands/Commands.AotSample` as a
-NativeAOT binary and runs it, covering typed, runtime-typed, nested, batch, validate-only, and
-telemetry paths. The guarantee holds for your app only while registration stays explicit — a
-reflection-based handler scanner gives it up.
+Supported: dispatch uses no reflection, because each `AddCommandHandler<…>` closes its generic types
+at the call site. CI publishes `samples/Commands/Commands.AotSample` as a native binary and runs
+every dispatch path. A reflection-based handler scanner of your own gives that up.
 
 ## Packages
 
-| Package | Add it for |
-| --- | --- |
-| `ArchPillar.Extensions.Commands.Testing` | Test projects: `CommandTestHost`, `DispatchAsync`, `CommandActivityRecorder` (brings `Microsoft.Extensions.Hosting`) |
-
-> `ArchPillar.Extensions.Pipelines` (`IPipelineMiddleware<T>`, `AddPipelineMiddleware`) and
-> `ArchPillar.Extensions.Primitives` (`OperationResult`, `OperationStatus`) are **dependencies** of
-> the core package, pulled in automatically — not opt-in companions.
+Only `ArchPillar.Extensions.Commands.Testing` is opt-in (test projects; it brings
+`Microsoft.Extensions.Hosting`). Pipelines and Primitives come with the core package.
 
 ## Deeper guidance
 
