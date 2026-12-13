@@ -1,0 +1,29 @@
+# Commands.AotSample
+
+Proves ArchPillar.Extensions.Commands works in a NativeAOT app: it runs every AOT-sensitive dispatch path and checks the outcome.
+
+## What it shows
+- Typed, runtime-typed and nested dispatch; a command with no handler.
+- Validation and validate-only, for one command and for a batch (by a batch handler and item by item).
+- Batches with and without a batch handler, with value- and reference-type results, typed and runtime-typed.
+- A custom middleware, an exception becoming a 500, and cancellation.
+- Registration checks: a command type implementing both command shapes is rejected; startup validation passes.
+- Telemetry: the span, the duration measurement and the log lines, observed in-process.
+
+## Running
+```bash
+dotnet run --project samples/Commands/Commands.AotSample
+```
+Prints `OK` or `BROKEN` for each check, then `AOT OK`; the exit code is 0 only when every check passed.
+
+To run the real NativeAOT scenario, publish a native binary and run it:
+```bash
+dotnet publish samples/Commands/Commands.AotSample -c Release -r linux-x64 -o artifacts/commands-aot
+./artifacts/commands-aot/Commands.AotSample
+```
+CI does exactly this on every push to `main` and every pull request into it.
+
+## Notes
+- A trim or AOT warning fails the publish: Release turns warnings into errors, and the NativeAOT compiler honours that. Never add IL warning codes to the project's `NoWarn`.
+- Publishing NativeAOT needs the platform's native toolchain: clang on Linux, the Visual Studio C++ tools on Windows. On Windows the linker locates them through `vswhere.exe`, which must be on `PATH`.
+- The data is in memory and every check seeds what it needs, so the checks are independent of each other and of their order.

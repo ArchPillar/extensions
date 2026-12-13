@@ -16,7 +16,8 @@ using Microsoft.Extensions.Logging;
 // native binary in CI, it runs every AOT-sensitive path and checks the outcome:
 //   - typed, runtime-typed and nested dispatch; a command with no handler
 //   - validation and validate-only, for one command and for a batch
-//   - batches with and without a batch handler, typed and runtime-typed
+//   - batches with and without a batch handler, with value- and reference-type
+//     results, typed and runtime-typed
 //   - a custom middleware, an exception becoming a 500, cancellation
 //   - registration checks: an ambiguous command type, startup validation
 //   - telemetry: the span, the duration measurement and the log lines
