@@ -24,5 +24,5 @@ CI does exactly this on every push to `main` and every pull request into it.
 
 ## Notes
 - A trim or AOT warning fails the publish: Release turns warnings into errors, and the NativeAOT compiler honours that. Never add IL warning codes to the project's `NoWarn`.
-- Publishing NativeAOT needs the platform's native toolchain: clang on Linux, the Visual Studio C++ tools on Windows. On Windows the linker locates them through `vswhere.exe`, which must be on `PATH`.
+- Publishing NativeAOT needs the platform's native toolchain: clang on Linux, the Visual Studio C++ tools on Windows. If a Windows publish fails at the link step with `'vswhere.exe' is not recognized`, add `C:\Program Files (x86)\Microsoft Visual Studio\Installer` to `PATH`: Visual Studio's `vcvarsall.bat` calls `vswhere.exe` by name, and the Visual Studio installer normally puts that folder on `PATH`.
 - The data is in memory and every check seeds what it needs, so the checks are independent of each other and of their order.
