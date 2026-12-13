@@ -235,7 +235,7 @@ public class CommandTelemetryMiddlewareTests
     }
 
     [Fact]
-    public async Task SendAsync_DispatchCancelled_LogsNothingAsync()
+    public async Task SendAsync_DispatchCancelled_LogsTheAbortAtDebugAsync()
     {
         using IHost host = CreateLoggingHost(services => services.AddCommandHandler<CancelledProbe, CancelledProbeHandler>());
         using var cancellation = new CancellationTokenSource();
@@ -243,7 +243,24 @@ public class CommandTelemetryMiddlewareTests
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new CancelledProbe(), cancellation.Token)));
 
-        Assert.Empty(CommandLogs(host));
+        FakeLogRecord record = Assert.Single(CommandLogs(host));
+        Assert.Equal(LogLevel.Debug, record.Level);
+        Assert.Equal(3, record.Id.Id);
+        Assert.Equal(typeof(CancelledProbe).FullName, record.GetStructuredStateValue("CommandType"));
+        Assert.Equal("command", record.GetStructuredStateValue("DispatchKind"));
+        Assert.Equal(typeof(OperationCanceledException).FullName, record.GetStructuredStateValue("ErrorType"));
+        Assert.Null(record.Exception);
+    }
+
+    [Fact]
+    public async Task SendAsync_ServerErrorWithoutAProblem_LogsTheStatusAsTheDetailAsync()
+    {
+        using IHost host = CreateLoggingHost(services => services.AddCommandHandler<BareServerErrorProbe, BareServerErrorProbeHandler>());
+
+        await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new BareServerErrorProbe()));
+
+        FakeLogRecord record = Assert.Single(CommandLogs(host), log => log.Level == LogLevel.Error);
+        Assert.Equal(nameof(OperationStatus.InternalServerError), record.GetStructuredStateValue("Detail"));
     }
 
     [Fact]
@@ -327,7 +344,7 @@ public class CommandTelemetryMiddlewareTests
     }
 
     [Fact]
-    public async Task SendAsync_DispatchCancelled_RecordsNoMeasurementAsync()
+    public async Task SendAsync_DispatchCancelled_RecordsTheDurationTaggedWithTheErrorTypeAsync()
     {
         using IHost host = CommandTestHost.Create(services => services.AddCommandHandler<CancelledProbe, CancelledProbeHandler>());
         using MetricCollector<double> collector = DurationCollector(host);
@@ -336,7 +353,11 @@ public class CommandTelemetryMiddlewareTests
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new CancelledProbe(), cancellation.Token)));
 
-        Assert.Empty(collector.GetMeasurementSnapshot());
+        CollectedMeasurement<double> measurement = Assert.Single(collector.GetMeasurementSnapshot());
+        Assert.Equal(typeof(CancelledProbe).FullName, measurement.Tags[CommandTelemetry.CommandTypeTag]);
+        Assert.Equal(typeof(OperationCanceledException).FullName, measurement.Tags[CommandTelemetry.ErrorTypeTag]);
+        Assert.Equal("command", measurement.Tags[CommandTelemetry.DispatchKindTag]);
+        Assert.False(measurement.Tags.ContainsKey(CommandTelemetry.StatusTag));
     }
 
     [Fact]
@@ -452,6 +473,17 @@ public class CommandTelemetryMiddlewareTests
 
         public override Task<OperationResult> HandleAsync(OddStatusProbe command, CancellationToken cancellationToken)
             => Task.FromResult(new OperationResult { Status = (OperationStatus)Status });
+    }
+
+    private sealed record BareServerErrorProbe : ICommand;
+
+    private sealed class BareServerErrorProbeHandler : CommandHandlerBase<BareServerErrorProbe>
+    {
+        public override Task ValidateAsync(BareServerErrorProbe command, IValidationContext context, CancellationToken cancellationToken)
+            => Task.CompletedTask;
+
+        public override Task<OperationResult> HandleAsync(BareServerErrorProbe command, CancellationToken cancellationToken)
+            => Task.FromResult(new OperationResult { Status = OperationStatus.InternalServerError });
     }
 
     private sealed record NestingProbe : ICommand;

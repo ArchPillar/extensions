@@ -35,19 +35,24 @@ shifts that the type signatures alone don't reveal.
   seconds, on the `archpillar.commands.dispatch.duration` histogram
   (`CommandTelemetry.DispatchDuration`), on the meter named
   `CommandTelemetry.Name`, tagged with `command.type`, `command.status` and
-  `command.dispatch.kind` (`CommandTelemetry.DispatchKindTag`). Its count is the
-  throughput. Bucket advice follows ASP.NET Core's request duration.
+  `command.dispatch.kind` (`CommandTelemetry.DispatchKindTag`). A cancelled
+  dispatch is measured too, with `error.type` (the exception's full type name)
+  in place of the status. Its count is the throughput. Bucket advice follows
+  ASP.NET Core's request duration.
 - **Command logs.** The telemetry middleware logs every dispatch in the
   `ArchPillar.Extensions.Commands` category through source-generated
   `[LoggerMessage]` methods: event 1 `DispatchEnded` (Debug: command type,
-  dispatch kind, elapsed milliseconds, status) for every dispatch, and
-  event 2 `DispatchFailed` (Error, with the result's exception) for a 5xx.
+  dispatch kind, elapsed milliseconds, status) for every dispatch that ends
+  with a result, event 2 `DispatchFailed` (Error, with the result's exception)
+  for a 5xx, and event 3 `DispatchAborted` (Debug, with the exception's type)
+  for a cancelled dispatch.
   The stack trace of an exception turned into a 500 is now logged, once: an
   outer dispatch that fails with a nested dispatch's exception logs its
   Error line without it.
 - **Tag-name constants on `CommandTelemetry`**: `CommandTypeTag`
   (`"command.type"`, the full name of the command's runtime type, on every
-  dispatch's span), `StatusTag` (`"command.status"`), `BatchSizeTag`
+  dispatch's span and measurement), `StatusTag` (`"command.status"`),
+  `ErrorTypeTag` (`"error.type"`, a cancelled dispatch's measurement), `BatchSizeTag`
   (`"command.batch.size"`) and `ValidateOnlyTag`
   (`"command.validate_only"`).
 
@@ -252,7 +257,8 @@ shifts that the type signatures alone don't reveal.
   span** (type, message, stack trace). An exception that escapes the
   dispatch — its own cancellation — still records the event and the `Error`
   status, now through `Activity.AddException`, without the deprecated
-  `exception.escaped` tag.
+  `exception.escaped` tag. It is also measured and logged at Debug (see the
+  metric and the logs above).
 - **The span name is built once per command type.** It used to be built on
   every dispatch, even with no listener attached, so the documented
   zero-allocation pass-through allocated the name (64–72 B per dispatch).

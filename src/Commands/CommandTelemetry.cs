@@ -33,23 +33,35 @@ public static class CommandTelemetry
     /// <summary>
     /// The histogram every dispatch's duration is recorded on, in seconds.
     /// Each measurement carries <see cref="CommandTypeTag"/>,
-    /// <see cref="StatusTag"/> and <see cref="DispatchKindTag"/>.
+    /// <see cref="DispatchKindTag"/> and either <see cref="StatusTag"/>, for a
+    /// dispatch that ended with a result, or <see cref="ErrorTypeTag"/>, for
+    /// one an exception aborted (its own cancellation).
     /// </summary>
     public const string DispatchDuration = "archpillar.commands.dispatch.duration";
 
     /// <summary>
-    /// The tag every dispatch's span carries: the full name of
+    /// The tag every dispatch's span and every <see cref="DispatchDuration"/>
+    /// measurement carries: the full name of
     /// <see cref="CommandContext.CommandType"/>, the dispatched command's
     /// runtime type.
     /// </summary>
     public const string CommandTypeTag = "command.type";
 
     /// <summary>
-    /// The tag every <see cref="DispatchDuration"/> measurement, and a failed
-    /// dispatch's span, carries: the result's
+    /// The tag a failed dispatch's span, and the
+    /// <see cref="DispatchDuration"/> measurement of every dispatch that ended
+    /// with a result, carries: the result's
     /// <see cref="Operations.OperationStatus"/> as its number.
     /// </summary>
     public const string StatusTag = "command.status";
+
+    /// <summary>
+    /// The tag a <see cref="DispatchDuration"/> measurement carries in place
+    /// of <see cref="StatusTag"/> when an exception aborted the dispatch, which
+    /// only its own cancellation does: the full name of the exception's type.
+    /// The name follows OpenTelemetry's <c>error.type</c> convention.
+    /// </summary>
+    public const string ErrorTypeTag = "error.type";
 
     /// <summary>
     /// The tag every <see cref="DispatchDuration"/> measurement carries: how

@@ -85,9 +85,10 @@ builder.Services.AddOpenTelemetry()
 ```
 
 Durations go to the `archpillar.commands.dispatch.duration` histogram, in
-seconds, tagged with the command type, status and dispatch kind. Every dispatch
-logs a Debug line with its status and elapsed time; a server error (5xx) logs
-an Error line with its exception.
+seconds, tagged with the command type, status and dispatch kind; a cancelled
+dispatch is measured too, with `error.type` in place of the status. Every
+dispatch logs a Debug line with its status (or its cancellation) and elapsed
+time; a server error (5xx) logs an Error line with its exception.
 
 ## Documentation
 

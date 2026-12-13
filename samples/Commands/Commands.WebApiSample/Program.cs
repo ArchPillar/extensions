@@ -73,7 +73,6 @@ builder.Services.AddOpenApi();
 
 WebApplication app = builder.Build();
 
-
 using (IServiceScope scope = app.Services.CreateScope())
 {
     NotesDbContext context = scope.ServiceProvider.GetRequiredService<NotesDbContext>();

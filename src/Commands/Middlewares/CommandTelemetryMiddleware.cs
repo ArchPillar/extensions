@@ -6,9 +6,12 @@ namespace ArchPillar.Extensions.Commands.Middlewares;
 
 // Records every dispatch through the container's CommandInstrumentation: a
 // span, a duration and log lines. It runs first, so it sees the result
-// dispatch validation guarantees, and it never changes that result. It always
-// awaits the pipeline: running without telemetry is a configuration mistake,
-// so there is no unobserved fast path.
+// dispatch validation guarantees, and it never changes that result. A dispatch
+// ends one of two ways, each recorded: with that result, or aborted by its own
+// cancellation, the one exception dispatch validation lets through (no
+// finally: an aborted dispatch has no result). It always awaits the pipeline:
+// running without telemetry is a configuration mistake, so there is no
+// unobserved fast path.
 internal sealed class CommandTelemetryMiddleware(CommandInstrumentation instrumentation) : IPipelineMiddleware<CommandContext>
 {
     public async Task InvokeAsync(
@@ -27,7 +30,7 @@ internal sealed class CommandTelemetryMiddleware(CommandInstrumentation instrume
         }
         catch (Exception ex)
         {
-            CommandInstrumentation.RecordEscaped(activity, ex);
+            instrumentation.RecordAborted(activity, context, ex, startTimestamp);
             throw;
         }
 

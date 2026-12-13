@@ -4,7 +4,7 @@ Runs Commands.WebApiSample under an Aspire AppHost, so ArchPillar.Extensions.Com
 
 ## What it shows
 - Traces: each HTTP request, with its command dispatch as a child span (`Commands.CreateNote` under the ASP.NET Core request), tagged with the status, batch size and validate-only flag.
-- Metrics: `archpillar.commands.dispatch.duration`, filterable by `command.type`, `command.status` and `command.dispatch.kind`; its count is the throughput.
+- Metrics: `archpillar.commands.dispatch.duration`, filterable by `command.type`, `command.status` (`error.type` for a cancelled dispatch) and `command.dispatch.kind`; its count is the throughput.
 - Logs: a Debug `Dispatched {CommandType} ({DispatchKind}) in {ElapsedMilliseconds} ms: {Status}` line per dispatch, in the `ArchPillar.Extensions.Commands` category, linked to its trace.
 
 ## Running

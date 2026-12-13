@@ -20,5 +20,12 @@ internal static partial class CommandLog
         EventName = "DispatchFailed",
         Level = LogLevel.Error,
         Message = "Dispatching {CommandType} failed with {Status}: {Detail}")]
-    public static partial void DispatchFailed(ILogger logger, string? commandType, OperationStatus status, string? detail, Exception? exception);
+    public static partial void DispatchFailed(ILogger logger, string? commandType, OperationStatus status, string detail, Exception? exception);
+
+    [LoggerMessage(
+        EventId = 3,
+        EventName = "DispatchAborted",
+        Level = LogLevel.Debug,
+        Message = "Dispatching {CommandType} ({DispatchKind}) was aborted after {ElapsedMilliseconds} ms by {ErrorType}")]
+    public static partial void DispatchAborted(ILogger logger, string? commandType, string dispatchKind, double elapsedMilliseconds, string? errorType);
 }

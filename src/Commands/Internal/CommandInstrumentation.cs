@@ -71,20 +71,8 @@ internal sealed class CommandInstrumentation : IDisposable
         return _dispatchDuration.Enabled || _logger.IsEnabled(LogLevel.Debug) ? Stopwatch.GetTimestamp() : 0;
     }
 
-    // Only the dispatch's own cancellation escapes: dispatch validation turns
-    // every other exception into a result. It is not an outcome, so it is
-    // recorded on the span, not logged or measured.
-    public static void RecordEscaped(Activity? activity, Exception exception)
-    {
-        if (activity is null)
-        {
-            return;
-        }
-
-        activity.AddException(exception);
-        activity.SetStatus(ActivityStatusCode.Error, exception.Message);
-    }
-
+    // The dispatch ended with a result, as dispatch validation guarantees
+    // unless an exception aborted it.
     public void RecordEnded(Activity? activity, CommandContext context, OperationResult result, long startTimestamp)
     {
         if (activity is not null)
@@ -92,10 +80,9 @@ internal sealed class CommandInstrumentation : IDisposable
             RecordOnSpan(activity, result);
         }
 
-        var commandType = context.CommandType.FullName;
         if (result.Status.IsServerError())
         {
-            CommandLog.DispatchFailed(_logger, commandType, result.Status, result.Problem?.Detail, NotYetLogged(result.Exception));
+            CommandLog.DispatchFailed(_logger, context.CommandType.FullName, result.Status, FailureDescription(result), NotYetLogged(result.Exception));
         }
 
         if (startTimestamp == 0)
@@ -104,19 +91,35 @@ internal sealed class CommandInstrumentation : IDisposable
         }
 
         TimeSpan elapsed = Stopwatch.GetElapsedTime(startTimestamp);
+        var commandType = context.CommandType.FullName;
         var kind = DispatchKind(context);
-        if (_dispatchDuration.Enabled)
+        RecordDuration(elapsed, commandType, kind, new(CommandTelemetry.StatusTag, StatusValue(result.Status)));
+        CommandLog.DispatchEnded(_logger, commandType, kind, elapsed.TotalMilliseconds, result.Status);
+    }
+
+    // Only the dispatch's own cancellation aborts it: dispatch validation turns
+    // every other exception into a result. It is not a failure, so it is not
+    // logged as an error; the span records the exception, and the duration
+    // and the Debug line name its type where a result would give a status.
+    public void RecordAborted(Activity? activity, CommandContext context, Exception exception, long startTimestamp)
+    {
+        if (activity is not null)
         {
-            var tags = new TagList
-            {
-                { CommandTelemetry.CommandTypeTag, commandType },
-                { CommandTelemetry.StatusTag, StatusValue(result.Status) },
-                { CommandTelemetry.DispatchKindTag, kind },
-            };
-            _dispatchDuration.Record(elapsed.TotalSeconds, tags);
+            activity.AddException(exception);
+            activity.SetStatus(ActivityStatusCode.Error, exception.Message);
         }
 
-        CommandLog.DispatchEnded(_logger, commandType, kind, elapsed.TotalMilliseconds, result.Status);
+        if (startTimestamp == 0)
+        {
+            return;
+        }
+
+        TimeSpan elapsed = Stopwatch.GetElapsedTime(startTimestamp);
+        var commandType = context.CommandType.FullName;
+        var kind = DispatchKind(context);
+        var errorType = exception.GetType().FullName;
+        RecordDuration(elapsed, commandType, kind, new(CommandTelemetry.ErrorTypeTag, errorType));
+        CommandLog.DispatchAborted(_logger, commandType, kind, elapsed.TotalMilliseconds, errorType);
     }
 
     public void Dispose()
@@ -130,7 +133,7 @@ internal sealed class CommandInstrumentation : IDisposable
         if (result.IsFailure)
         {
             activity.SetTag(CommandTelemetry.StatusTag, StatusValue(result.Status));
-            activity.SetStatus(ActivityStatusCode.Error, result.Problem?.Detail ?? result.Status.ToString());
+            activity.SetStatus(ActivityStatusCode.Error, FailureDescription(result));
         }
 
         if (result.Exception is not null)
@@ -139,9 +142,33 @@ internal sealed class CommandInstrumentation : IDisposable
         }
     }
 
+    // The outcome is the status of a dispatch that ended with a result, or the
+    // error type of one an exception aborted.
+    private void RecordDuration(TimeSpan elapsed, string? commandType, string kind, KeyValuePair<string, object?> outcome)
+    {
+        if (!_dispatchDuration.Enabled)
+        {
+            return;
+        }
+
+        var tags = new TagList
+        {
+            { CommandTelemetry.CommandTypeTag, commandType },
+            outcome,
+            { CommandTelemetry.DispatchKindTag, kind },
+        };
+        _dispatchDuration.Record(elapsed.TotalSeconds, tags);
+    }
+
     private static object StatusValue(OperationStatus status)
     {
         return _statusValues.TryGetValue(status, out var value) ? value : (int)status;
+    }
+
+    // Only a result built by hand, not by a factory, has no problem detail.
+    private static string FailureDescription(OperationResult result)
+    {
+        return result.Problem?.Detail ?? result.Status.ToString();
     }
 
     // A nested dispatch's failure reaches the dispatches around it carrying the

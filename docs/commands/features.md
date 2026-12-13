@@ -527,6 +527,7 @@ A batch is one measurement. Each measurement carries:
 | --- | --- |
 | `command.type` | The full name of the command's runtime type |
 | `command.status` | The result's status, as its number (`200`, `404`, …) |
+| `error.type` | In place of `command.status` for a cancelled dispatch: the exception's full type name |
 | `command.dispatch.kind` | `command`, `batch`, `validation` or `batch validation` |
 
 The histogram's count is the throughput: dispatches per second, by command
@@ -534,7 +535,10 @@ type, status and kind. Its bucket boundaries, from 5 ms to 10 s, are the ones
 ASP.NET Core advises for `http.server.request.duration`, so dispatch and request
 durations line up; override them with an OpenTelemetry view on
 `CommandTelemetry.DispatchDuration`. The histogram exports nothing until the
-first dispatch. A cancelled dispatch is not measured.
+first dispatch. A cancelled dispatch is measured too, so throughput and latency
+include it; it has no result, so it carries `error.type`
+(`CommandTelemetry.ErrorTypeTag`, OpenTelemetry's name for how an operation
+ended in error) instead of a status.
 
 ### Logs
 
@@ -543,8 +547,9 @@ disabled level costs one check and no formatting.
 
 | Event | Level | When | Message |
 | --- | --- | --- | --- |
-| 1 `DispatchEnded` | Debug | Every dispatch | `Dispatched {CommandType} ({DispatchKind}) in {ElapsedMilliseconds} ms: {Status}` |
+| 1 `DispatchEnded` | Debug | Every dispatch that ends with a result | `Dispatched {CommandType} ({DispatchKind}) in {ElapsedMilliseconds} ms: {Status}` |
 | 2 `DispatchFailed` | Error | A 5xx result | `Dispatching {CommandType} failed with {Status}: {Detail}`, with the result's exception |
+| 3 `DispatchAborted` | Debug | A cancelled dispatch | `Dispatching {CommandType} ({DispatchKind}) was aborted after {ElapsedMilliseconds} ms by {ErrorType}` |
 
 `DispatchKind` is `command`, `batch`, `validation` or `batch validation`. A
 4xx result — a validation failure, a not-found — is a business outcome, so it
@@ -553,7 +558,8 @@ that dispatch validation turned into the result, so the stack trace survives
 the conversion to a 500. The stack trace is logged once: when a nested
 dispatch's failure becomes the outer dispatch's result, the outer Error line
 leaves the exception out (Commands marks a logged exception in its
-`Exception.Data`). A cancelled dispatch is not an outcome and logs nothing.
+`Exception.Data`). A cancelled dispatch is not a failure: it gets only the
+Debug `DispatchAborted` line, naming the exception's type.
 
 To see the Debug lines for Commands alone, set its category's level:
 
