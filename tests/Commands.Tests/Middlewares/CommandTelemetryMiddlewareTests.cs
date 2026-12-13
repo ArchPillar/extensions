@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using ArchPillar.Extensions.Commands.Testing;
@@ -8,6 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.Metrics.Testing;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Logging.Testing;
 
 namespace ArchPillar.Extensions.Commands.Middlewares;
@@ -53,6 +55,41 @@ public class CommandTelemetryMiddlewareTests
 
         Activity activity = Assert.Single(recorder.For<TelemetryProbe>());
         Assert.Equal("Commands.TelemetryProbe", activity.DisplayName);
+    }
+
+    [Fact]
+    public async Task SendBatchAsync_TagsTheSpanWithTheBatchSizeAsync()
+    {
+        using var recorder = new CommandActivityRecorder();
+        using IHost host = CommandTestHost.Create(services => services.AddCommandHandler<TelemetryProbe, TelemetryProbeHandler>());
+
+        await host.Services.DispatchAsync(dispatcher => dispatcher.SendBatchAsync<TelemetryProbe>([new(), new(), new()]));
+
+        Activity activity = Assert.Single(recorder.For<TelemetryProbe>());
+        Assert.Equal(3, activity.GetTagItem(CommandTelemetry.BatchSizeTag));
+    }
+
+    [Fact]
+    public async Task ActivitySource_HostWithAnotherTracedPipeline_CarriesOnlyCommandDispatchesAsync()
+    {
+        using var commandsSource = new SourceRecorder(CommandTelemetry.Name);
+        using var pipelinesSource = new SourceRecorder(PipelineActivitySource.Name);
+        using IHost host = CommandTestHost.Create(services =>
+        {
+            services.AddCommandHandler<TelemetryProbe, TelemetryProbeHandler>();
+            services.AddPipeline<OtherContext, OtherHandler>();
+            services.AddPipelineTelemetry<OtherContext>();
+        });
+
+        await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new TelemetryProbe()));
+        await using (AsyncServiceScope scope = host.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<Pipeline<OtherContext>>().ExecuteAsync(new OtherContext());
+        }
+
+        Assert.Contains("Commands.TelemetryProbe", commandsSource.OperationNames);
+        Assert.Contains(OtherContext.Operation, pipelinesSource.OperationNames);
+        Assert.DoesNotContain(OtherContext.Operation, commandsSource.OperationNames);
     }
 
     [Fact]
@@ -156,6 +193,49 @@ public class CommandTelemetryMiddlewareTests
 
         FakeLogRecord record = Assert.Single(CommandLogs(host));
         Assert.Equal("batch validation", record.GetStructuredStateValue("DispatchKind"));
+    }
+
+    [Fact]
+    public async Task SendBatchAsync_DebugEnabled_LogsTheBatchKindAsync()
+    {
+        using IHost host = CreateLoggingHost(services => services.AddCommandHandler<TelemetryProbe, TelemetryProbeHandler>());
+
+        await host.Services.DispatchAsync(dispatcher => dispatcher.SendBatchAsync<TelemetryProbe>([new(), new()]));
+
+        FakeLogRecord record = Assert.Single(CommandLogs(host));
+        Assert.Equal("batch", record.GetStructuredStateValue("DispatchKind"));
+    }
+
+    [Fact]
+    public async Task ValidateAsync_DebugEnabled_LogsTheValidationKindAsync()
+    {
+        using IHost host = CreateLoggingHost(services => services.AddCommandHandler<TelemetryProbe, TelemetryProbeHandler>());
+
+        await host.Services.DispatchAsync(dispatcher => dispatcher.ValidateAsync(new TelemetryProbe()));
+
+        FakeLogRecord record = Assert.Single(CommandLogs(host));
+        Assert.Equal("validation", record.GetStructuredStateValue("DispatchKind"));
+    }
+
+    [Fact]
+    public async Task SendAsync_DebugDisabled_ChecksTheLevelOnceAndWritesNothingAsync()
+    {
+        using var provider = new DisabledLevelsLoggerProvider();
+        using IHost host = CommandTestHost.Create(services =>
+        {
+            // The factory lets Debug through, so the provider's logger decides, as a provider with its own levels does.
+            services.AddLogging(logging => logging.ClearProviders().SetMinimumLevel(LogLevel.Debug).AddProvider(provider));
+            services.AddCommandHandler<TelemetryProbe, TelemetryProbeHandler>();
+        });
+
+        // A listener on the duration makes the dispatch time itself, so it reaches the Debug log method.
+        using MetricCollector<double> collector = DurationCollector(host);
+
+        await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new TelemetryProbe()));
+
+        Assert.Single(collector.GetMeasurementSnapshot());
+        Assert.Equal(1, provider.Checks);
+        Assert.Equal(0, provider.Writes);
     }
 
     [Fact]
@@ -317,6 +397,18 @@ public class CommandTelemetryMiddlewareTests
 
         CollectedMeasurement<double> measurement = Assert.Single(collector.GetMeasurementSnapshot());
         Assert.Equal("validation", measurement.Tags[CommandTelemetry.DispatchKindTag]);
+    }
+
+    [Fact]
+    public async Task ValidateBatchAsync_TagsTheMeasurementAsABatchValidationAsync()
+    {
+        using IHost host = CommandTestHost.Create(services => services.AddCommandHandler<TelemetryProbe, TelemetryProbeHandler>());
+        using MetricCollector<double> collector = DurationCollector(host);
+
+        await host.Services.DispatchAsync(dispatcher => dispatcher.ValidateBatchAsync<TelemetryProbe>([new(), new()]));
+
+        CollectedMeasurement<double> measurement = Assert.Single(collector.GetMeasurementSnapshot());
+        Assert.Equal("batch validation", measurement.Tags[CommandTelemetry.DispatchKindTag]);
     }
 
     [Fact]
@@ -528,5 +620,83 @@ public class CommandTelemetryMiddlewareTests
 
         public Task InvokeAsync(CommandContext context, PipelineDelegate<CommandContext> next, CancellationToken cancellationToken = default)
             => throw new InvalidOperationException(Message);
+    }
+
+    // The context of a pipeline other than the command pipeline, traced by the Pipelines ActivityMiddleware.
+    private sealed class OtherContext : IPipelineContext
+    {
+        public const string Operation = "OtherPipeline.Run";
+
+        public string OperationName => Operation;
+    }
+
+    private sealed class OtherHandler : IPipelineHandler<OtherContext>
+    {
+        public Task HandleAsync(OtherContext context, CancellationToken cancellationToken = default)
+            => Task.CompletedTask;
+    }
+
+    // Records the name of every activity that stops on one source, whoever started it.
+    private sealed class SourceRecorder : IDisposable
+    {
+        private readonly ConcurrentQueue<string> _operationNames = new();
+        private readonly ActivityListener _listener;
+
+        public SourceRecorder(string sourceName)
+        {
+            _listener = new ActivityListener
+            {
+                ShouldListenTo = source => source.Name == sourceName,
+                Sample = static (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
+                ActivityStopped = activity => _operationNames.Enqueue(activity.OperationName),
+            };
+            ActivitySource.AddActivityListener(_listener);
+        }
+
+        public IReadOnlyList<string> OperationNames => [.. _operationNames];
+
+        public void Dispose()
+        {
+            _listener.Dispose();
+        }
+    }
+
+    // Its Commands logger reports every level disabled, and counts how often it
+    // is asked and how often it is written to anyway.
+    private sealed class DisabledLevelsLoggerProvider : ILoggerProvider
+    {
+        public int Checks { get; private set; }
+
+        public int Writes { get; private set; }
+
+        public ILogger CreateLogger(string categoryName)
+        {
+            return categoryName == CommandTelemetry.Name ? new CountingLogger(this) : NullLogger.Instance;
+        }
+
+        public void Dispose()
+        {
+            // The provider holds nothing to release.
+        }
+
+        private sealed class CountingLogger(DisabledLevelsLoggerProvider provider) : ILogger
+        {
+            public IDisposable? BeginScope<TState>(TState state)
+                where TState : notnull
+            {
+                return null;
+            }
+
+            public bool IsEnabled(LogLevel logLevel)
+            {
+                provider.Checks++;
+                return false;
+            }
+
+            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+            {
+                provider.Writes++;
+            }
+        }
     }
 }
