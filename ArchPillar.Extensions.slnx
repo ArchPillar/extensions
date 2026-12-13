@@ -15,6 +15,9 @@
     <Project Path="samples/Pipelines/Pipelines.HostSample/Pipelines.HostSample.csproj" />
   </Folder>
   <Folder Name="/samples/Commands/" />
+  <Folder Name="/samples/Commands/Commands.AotSample/">
+    <Project Path="samples/Commands/Commands.AotSample/Commands.AotSample.csproj" />
+  </Folder>
   <Folder Name="/samples/Commands/Commands.AspireSample/">
     <Project Path="samples/Commands/Commands.AspireSample/Commands.AspireSample.csproj" />
   </Folder>
