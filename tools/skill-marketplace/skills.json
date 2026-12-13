@@ -15,6 +15,11 @@
       "name": "archpillar-localization",
       "package": "ArchPillar.Extensions.Localization",
       "description": "Compile-time-extracted UI translation for .NET. Each string is written once at the call site as an in-code ICU MessageFormat default (also the runtime fallback, so the app works with zero translation files); a Roslyn generator extracts them for translators, and per-language catalogs load at runtime as overrides — an alternative to .resx / IStringLocalizer with no \"missing resource\" state and culture-correct plurals."
+    },
+    {
+      "name": "archpillar-commands",
+      "package": "ArchPillar.Extensions.Commands",
+      "description": "An in-process command dispatcher for the write side of a .NET app. Every command flows through one pipeline and returns an OperationResult — validation failures, not-found and conflicts are results, not exceptions — with handlers registered explicitly, validation inside the handler, transactions and audit as pipeline middlewares, all-or-nothing batches, and tracing, metrics and logs built in; an alternative to MediatR that is NativeAOT-safe."
     }
   ]
 }
