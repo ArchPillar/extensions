@@ -35,6 +35,7 @@ opinionated, so an unguided model reaches for the wrong-but-familiar pattern:
 |---------|-----------------------------------|
 | Mapper | AutoMapper-style conventions, profiles, attributes, `ProjectTo` |
 | Localization | `.resx` / `IStringLocalizer`, name-based lookup, `string.Format` plurals |
+| Commands | MediatR: `IRequest` handlers, pipeline behaviours, assembly scanning, exceptions for validation |
 
 The litmus test: **if an agent already produces correct code for the library without the skill, the
 skill is redundant for that scenario.** The oracle's baseline arm (below) measures exactly this — a
