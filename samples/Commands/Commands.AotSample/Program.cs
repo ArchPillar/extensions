@@ -230,7 +230,9 @@ await checks.RunAsync("telemetry: logs", async dispatcher =>
     await dispatcher.SendAsync(new AddItem("bolts", 5));
     await dispatcher.SendAsync(new CountStock());
     RecordedLog[] lines = [.. logs.Logs.Skip(before).Where(log => log.Category == CommandTelemetry.Name)];
-    Expect.That(lines.Any(log => log.Id.Id == 1 && log.Level == LogLevel.Debug), "event 1 at Debug");
+    Expect.That(
+        lines.Any(log => log.Id.Id == 1 && log.Level == LogLevel.Debug && log.Message.Contains(nameof(AddItem))),
+        "event 1 at Debug naming AddItem");
     Expect.That(
         lines.Any(log => log.Id.Id == 2 && log.Level == LogLevel.Error && log.Message.Contains(nameof(CountStock))),
         "event 2 at Error naming CountStock");
@@ -244,9 +246,13 @@ await checks.RunAsync("telemetry: cancellation", async dispatcher =>
         () => dispatcher.SendAsync(new AddItem("bolts", 5), new CancellationToken(canceled: true)));
     Expect.That(
         telemetry.Durations.Skip(durationsBefore).Any(duration =>
-            duration.Tags.ContainsKey(CommandTelemetry.ErrorTypeTag) && !duration.Tags.ContainsKey(CommandTelemetry.StatusTag)),
-        "a measurement with error.type and no status");
-    Expect.That(logs.Logs.Skip(logsBefore).Any(log => log.Id.Id == 3 && log.Level == LogLevel.Debug), "event 3 at Debug");
+            Equals(duration.Tags.GetValueOrDefault(CommandTelemetry.CommandTypeTag), typeof(AddItem).FullName)
+            && duration.Tags.ContainsKey(CommandTelemetry.ErrorTypeTag)
+            && !duration.Tags.ContainsKey(CommandTelemetry.StatusTag)),
+        "a measurement for AddItem with error.type and no status");
+    Expect.That(
+        logs.Logs.Skip(logsBefore).Any(log => log.Id.Id == 3 && log.Level == LogLevel.Debug && log.Message.Contains(nameof(AddItem))),
+        "event 3 at Debug naming AddItem");
 });
 
 return checks.Summarize();

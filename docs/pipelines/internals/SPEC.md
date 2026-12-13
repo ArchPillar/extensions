@@ -23,6 +23,7 @@ Middlewares are composed as nested lambdas, with the handler at the innermost po
 - **Allocation-free on the hot path.** The delegate chain is pre-built once in the constructor; subsequent invocations are a single delegate call. Synchronous pipelines allocate zero bytes per invocation.
 - **Traceable.** Middlewares and handlers are real named classes. `Go to Definition` / `Find All References` work on them exactly as they do on any other service.
 - **Familiar mental model.** If you have written ASP.NET Core middleware before, you already know how to write `IPipelineMiddleware<T>`.
+- **Trim- and NativeAOT-safe.** No runtime reflection. The registration extensions annotate the implementation type with `[DynamicallyAccessedMembers(PublicConstructors)]`, the one thing `ServiceDescriptor.Describe` needs kept, and the project is marked `IsTrimmable` and `IsAotCompatible`, so the trim and AOT analyzers check every build. `Commands.AotSample` runs `AddPipelineMiddleware` in a native binary in CI.
 
 ## Non-goals
 
@@ -157,7 +158,9 @@ Shipped in the same package as the engine. Depends privately on `Microsoft.Exten
 ### `AddPipeline<T, THandler>`
 
 ```csharp
-public static IServiceCollection AddPipeline<T, THandler>(
+public static IServiceCollection AddPipeline<
+    T,
+    [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] THandler>(
     this IServiceCollection services,
     ServiceLifetime pipelineLifetime = ServiceLifetime.Scoped,
     ServiceLifetime? handlerLifetime = null)
@@ -191,7 +194,9 @@ services.AddPipeline<OrderContext>(
 ### `AddPipelineMiddleware<T, TMiddleware>`
 
 ```csharp
-public static IServiceCollection AddPipelineMiddleware<T, TMiddleware>(
+public static IServiceCollection AddPipelineMiddleware<
+    T,
+    [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TMiddleware>(
     this IServiceCollection services,
     ServiceLifetime lifetime = ServiceLifetime.Scoped)
     where TMiddleware : class, IPipelineMiddleware<T>;
@@ -204,7 +209,9 @@ Written via `TryAddEnumerable`, so calling it twice for the same `TMiddleware` i
 ### `ReplacePipelineHandler<T, THandler>`
 
 ```csharp
-public static IServiceCollection ReplacePipelineHandler<T, THandler>(
+public static IServiceCollection ReplacePipelineHandler<
+    T,
+    [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] THandler>(
     this IServiceCollection services,
     ServiceLifetime lifetime = ServiceLifetime.Scoped)
     where THandler : class, IPipelineHandler<T>;

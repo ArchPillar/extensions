@@ -14,9 +14,8 @@ Proves ArchPillar.Extensions.Commands works in a NativeAOT app: it runs every AO
 ```bash
 dotnet run --project samples/Commands/Commands.AotSample
 ```
-Prints `OK` or `BROKEN` for each check, then `AOT OK`; the exit code is 0 only when every check passed.
+Prints `OK` or `BROKEN` for each check, then the verdict (`AOT OK: 23 checks passed`); the exit code is 0 only when every check passed. Under `dotnet run` the code runs on the JIT, so the verdict proves AOT only when it comes from the published native binary:
 
-To run the real NativeAOT scenario, publish a native binary and run it:
 ```bash
 dotnet publish samples/Commands/Commands.AotSample -c Release -r linux-x64 -o artifacts/commands-aot
 ./artifacts/commands-aot/Commands.AotSample
