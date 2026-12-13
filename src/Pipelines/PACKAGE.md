@@ -11,6 +11,7 @@ Middleware pipelines are everywhere — ASP.NET Core, MediatR behaviours, MassTr
 - **Async-first** — `Task`-returning throughout, with `CancellationToken` flowing through every step.
 - **DI-native** — middlewares and handlers are classes with constructor-injected dependencies. `services.AddPipeline<T, THandler>()` composes `Pipeline<T>` from the `IPipelineMiddleware<T>` and `IPipelineHandler<T>` services registered in the container.
 - **No magic** — the core `Pipeline<T>` class is a single constructor and a single `ExecuteAsync` method.
+- **Trim- and NativeAOT-safe** — no runtime reflection; the registration methods tell the trimmer to keep each handler's and middleware's constructors.
 
 ## Quick Start
 
