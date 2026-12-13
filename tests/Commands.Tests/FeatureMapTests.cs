@@ -39,7 +39,9 @@ public class FeatureMapTests
     {
         FeatureMap map = ReadMap();
 
-        Assert.Equal(FeatureMap.Headings(File.ReadAllText(Path.Combine(_folder, "features.md"))), map.Sections.Select(section => section.Heading));
+        IReadOnlyList<string> guideHeadings = FeatureMap.Headings(File.ReadAllText(Path.Combine(_folder, "features.md")));
+
+        Assert.Equal(guideHeadings, map.Sections.Select(section => section.Heading));
         Assert.Empty(map.Sections.Where(section => section.Rows.Count == 0).Select(section => section.Heading));
         Assert.Empty(Rows(map).Where(row => row.Tests.Count == 0 && row.AotChecks.Count == 0).Select(row => row.Promise));
     }

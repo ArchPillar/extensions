@@ -63,7 +63,9 @@ internal sealed class FeatureMap(IReadOnlyList<FeatureSection> sections)
 
     private static string? Heading(string line)
     {
-        return line.StartsWith("## ", StringComparison.Ordinal) || line.StartsWith("### ", StringComparison.Ordinal) ? line : null;
+        var isHeading = line.StartsWith("## ", StringComparison.Ordinal)
+            || line.StartsWith("### ", StringComparison.Ordinal);
+        return isHeading ? line : null;
     }
 
     // A table row: | promise | proved by | AOT check |. The header and separator
@@ -71,7 +73,10 @@ internal sealed class FeatureMap(IReadOnlyList<FeatureSection> sections)
     // text and names nothing, so it fails the "names a test" check.
     private static FeatureRow? Row(string line)
     {
-        if (!line.StartsWith('|') || line.StartsWith("| Promise", StringComparison.Ordinal) || line.StartsWith("| ---", StringComparison.Ordinal))
+        var isTableBody = line.StartsWith('|')
+            && !line.StartsWith("| Promise", StringComparison.Ordinal)
+            && !line.StartsWith("| ---", StringComparison.Ordinal);
+        if (!isTableBody)
         {
             return null;
         }

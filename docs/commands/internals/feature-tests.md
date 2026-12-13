@@ -2,7 +2,8 @@
 
 This page lists every behaviour the [feature guide](../features.md) promises, the test
 that proves it, and the [NativeAOT sample](../../../samples/Commands/Commands.AotSample/Program.cs)
-check that exercises it when there is one. GAP marks a promise no test proves yet.
+check that exercises it when there is one. A row proved only by its AOT check says why
+in its Proved by cell.
 `FeatureMapTests` fails when a test or check named here disappears, or when a section of
 the feature guide has no rows. A change to the guide or to the tests updates this page in
 the same change.
@@ -63,7 +64,7 @@ the same change.
 | Promise | Proved by | AOT check |
 | --- | --- | --- |
 | A shape helper records the field as the expression of its first argument (`command.Customer`) | `ValidationExtensionsTests.NotNull_NullValue_AddsRequiredError`, `CommandDispatcherTests.SendAsync_NestedDispatchFails_ReturnsTheNestedFailureAsync`, `BatchDispatcherTests.SendBatchAsync_ItemByItem_KeysFieldErrorsByIndexAsync` | `validation failure` |
-| Passing `field:` records that label instead | GAP | `batch validation by the batch handler` |
+| Passing `field:` records that label instead | — (an xUnit test needs a Sonar S3236 suppression in the test project) | `batch validation by the batch handler` |
 
 ### Status precedence
 
@@ -178,7 +179,7 @@ the same change.
 | Every dispatch records a duration on the `Meter` named `CommandTelemetry.Name`, from the container's `IMeterFactory` | `CommandTelemetryMiddlewareTests.SendAsync_RecordsTheDurationTaggedWithTypeStatusAndKindAsync`, `CommandInstrumentationTests.RecordEnded_TwoHosts_MeasuresOnlyOnTheDispatchingHostsMeterAsync` | `telemetry: duration` |
 | The log lines are written in the logger category `CommandTelemetry.Name` | `CommandTelemetryMiddlewareTests.SendAsync_DebugEnabled_LogsTheDispatchWithItsStatusAsync` | `telemetry: logs` |
 | The telemetry middleware runs first, so it sees every dispatch's final result, a broken dispatch and a middleware's exception included | `ServiceCollectionExtensionsTests.AddCommands_MiddlewareRegisteredBefore_RunsInsideTheSpanAsync`, `CommandTelemetryMiddlewareTests.SendAsync_MissingHandler_RecordsAnErrorSpanNamedAfterTheCommandAsync`, `CommandTelemetryMiddlewareTests.SendAsync_MiddlewareThrowsBeforeNext_LogsTheExceptionOnceAtErrorAsync` | — |
-| Telemetry never changes the result | `CommandTelemetryMiddlewareTests.Dispatch_NoListener_SucceedsAsync`, `CommandTelemetryMiddlewareTests.SendAsync_HandlerReturnsNotModified_LeavesTheSpanStatusUnsetAsync` | — |
+| Telemetry never changes the result | `CommandTelemetryMiddlewareTests.SendAsync_WithAndWithoutListeners_ReturnsTheSameResultAsync`, `CommandTelemetryMiddlewareTests.SendAsync_HandlerReturnsNotModified_LeavesTheSpanStatusUnsetAsync` | — |
 | `AddCommands()` needs an `ILoggerFactory` and an `IMeterFactory`: without one, building the provider with `ValidateOnBuild` fails, naming it | `ServiceCollectionExtensionsTests.AddCommands_WithoutLogging_FailsToBuildNamingTheLoggerFactory`, `ServiceCollectionExtensionsTests.AddCommands_WithoutMetrics_FailsToBuildNamingTheMeterFactory` | — |
 
 ### Traces
@@ -225,7 +226,7 @@ the same change.
 
 | Promise | Proved by | AOT check |
 | --- | --- | --- |
-| The `CancellationToken` flows through every middleware and into the handler | `BatchDispatcherTests.SendBatchAsync_ItemByItem_CancelledDuringBatch_StopsBeforeTheNextItemAsync`, `DispatchValidationMiddlewareTests.SendAsync_DispatchCancelled_PropagatesTheCancellationAsync` | `cancellation propagates` |
+| The `CancellationToken` flows through every middleware and into the handler | `CommandDispatcherTests.SendAsync_WithAToken_PassesItToEveryMiddlewareAndTheHandlerAsync` | `cancellation propagates` |
 | Cancelling the dispatch is not converted into a result: the `OperationCanceledException` propagates through dispatch validation | `DispatchValidationMiddlewareTests.SendAsync_DispatchCancelled_PropagatesTheCancellationAsync`, `CommandDispatcherTests.SendAsync_ResultBearingHandlerCancelledByTheDispatch_PropagatesAsync` | `cancellation propagates` |
 | An `OperationCanceledException` the dispatch did not ask for is a 500 | `DispatchValidationMiddlewareTests.SendAsync_HandlerTimesOut_ReturnsInternalServerErrorAsync` | — |
 | A batch without a batch handler checks the token before validating and before handling each item, so a cancelled batch stops before its next item | `BatchDispatcherTests.SendBatchAsync_ItemByItem_CancelledDuringValidation_StopsBeforeTheNextItemAsync`, `BatchDispatcherTests.SendBatchAsync_ItemByItem_CancelledDuringBatch_StopsBeforeTheNextItemAsync`, `ValidateDispatchTests.ValidateBatchAsync_Cancelled_ThrowsOperationCanceledAsync` | — |
@@ -236,9 +237,9 @@ the same change.
 | --- | --- | --- |
 | `AddCommands()` registers the dispatcher and the shared `Pipeline<CommandContext>`, composed with the built-in middlewares first | `ServiceCollectionExtensionsTests.AddCommands_RegistersDispatcher_AndPipeline`, `CommandTestHostTests.Create_RegistersTheDispatcher`, `ServiceCollectionExtensionsTests.AddCommands_MiddlewareRegisteredBefore_RunsInsideTheSpanAsync` | — |
 | Calling `AddCommands()` twice changes nothing | `ServiceCollectionExtensionsTests.AddCommands_CalledTwice_RegistersEverythingOnce`, `ServiceCollectionExtensionsTests.AddCommands_CalledTwice_StartsOneSpanPerDispatchAsync` | — |
-| Each handler is registered explicitly: a handler class that was not registered is not discovered | `CommandTelemetryMiddlewareTests.SendAsync_MissingHandler_RecordsAnErrorSpanNamedAfterTheCommandAsync` | — |
+| Each handler is registered explicitly: a handler class that was not registered is not discovered | `DispatchValidationMiddlewareTests.SendAsync_NoHandlerRegistered_ReturnsHandlerMissingAsync` | — |
 | Commands is AOT/trim-safe: no assembly scanning, no `MakeGenericMethod`, no source generator; each `AddCommandHandler` closes its generic types at the registration site | — | `typed dispatch`, `no-result dispatch`, `runtime-typed dispatch`, `nested dispatch`, `validate only`, `batch with a batch handler`, `batch item by item`, `batch item by item with results`, `runtime-typed batch`, `batch validation by the batch handler`, `batch validation item by item`, `ambiguous command is rejected`, `startup validation` |
-| Handlers default to a `Scoped` lifetime | `ServiceCollectionExtensionsTests.AddCommands_ScopedUserMiddleware_ResolvesFromTheDispatchScopeAsync`, `DispatchValidationMiddlewareTests.SendAsync_RetryMiddlewareCallsNextTwice_ReturnsTheSecondResultAsync` | — |
+| Handlers default to a `Scoped` lifetime | `ServiceCollectionExtensionsTests.AddCommandHandler_DefaultLifetime_CreatesAHandlerPerDispatchAsync`, `DispatchValidationMiddlewareTests.SendAsync_RetryMiddlewareCallsNextTwice_ReturnsTheSecondResultAsync` | — |
 | Passing a `ServiceLifetime` overrides the default | `ServiceCollectionExtensionsTests.AddCommandHandler_SingletonLifetime_ReusesOneHandlerAcrossDispatchesAsync`, `ServiceCollectionExtensionsTests.AddCommandHandler_DefaultLifetime_CreatesAHandlerPerDispatchAsync` | — |
 | A command type's registration is looked up on first dispatch and then cached | `CommandRegistryTests.TryGet_FirstCall_LooksUpTheRegistrationThenCachesIt` | — |
 | Registering a command type twice is allowed: the last registration wins | `CommandDispatcherTests.SendAsync_HandlerRegisteredTwice_LastRegistrationWinsAsync` | — |

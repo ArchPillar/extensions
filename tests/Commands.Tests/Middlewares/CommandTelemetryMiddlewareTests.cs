@@ -370,6 +370,24 @@ public class CommandTelemetryMiddlewareTests
         Activity activity = Assert.Single(recorder.For<CrashingProbe>());
         ActivityEvent exceptionEvent = Assert.Single(activity.Events, activityEvent => activityEvent.Name == "exception");
         Assert.Contains(exceptionEvent.Tags, tag => tag.Key == "exception.type" && Equals(tag.Value, typeof(InvalidOperationException).FullName));
+        Assert.Contains(exceptionEvent.Tags, tag => tag.Key == "exception.message" && Equals(tag.Value, CrashingProbeHandler.Message));
+        Assert.Contains(exceptionEvent.Tags, tag => tag.Key == "exception.stacktrace" && tag.Value is string { Length: > 0 });
+    }
+
+    [Fact]
+    public async Task SendAsync_WithAndWithoutListeners_ReturnsTheSameResultAsync()
+    {
+        using IHost host = CommandTestHost.Create(services => services.AddCommandHandler<FailingProbe, FailingProbeHandler>());
+        OperationResult unobserved = await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new FailingProbe()));
+
+        using var recorder = new CommandActivityRecorder();
+        using MetricCollector<double> collector = DurationCollector(host);
+        OperationResult observed = await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new FailingProbe()));
+
+        Assert.Single(recorder.For<FailingProbe>());
+        Assert.Equal(unobserved.Status, observed.Status);
+        Assert.Equal(unobserved.Problem?.Type, observed.Problem?.Type);
+        Assert.Equal(unobserved.Problem?.Detail, observed.Problem?.Detail);
     }
 
     [Fact]

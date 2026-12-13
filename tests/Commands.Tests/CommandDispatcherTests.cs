@@ -293,17 +293,6 @@ public class CommandDispatcherTests
         Assert.Contains(typeof(RenameWithReason).FullName!, result.Problem?.Detail, StringComparison.Ordinal);
     }
 
-    // Not sealed, so a record can derive from it: the derived record is another command.
-    private record Rename(string Name) : ICommand;
-
-    private sealed record RenameWithReason(string Name, string Reason) : Rename(Name);
-
-    private sealed class RenameHandler : ICommandHandler<Rename>
-    {
-        public Task<OperationResult> HandleAsync(Rename command, CancellationToken cancellationToken)
-            => Task.FromResult(OperationResult.NoContent());
-    }
-
     [Fact]
     public async Task SendAsync_ResultBearingCommandAsDispatchable_MiddlewareSeesTheTypedResultAsync()
     {
@@ -344,6 +333,24 @@ public class CommandDispatcherTests
         Assert.Equal(OperationStatus.BadRequest, result.Status);
         Assert.NotNull(result.Problem?.Errors);
         Assert.Contains("command.CustomerId", result.Problem.Errors);
+    }
+
+    [Fact]
+    public async Task SendAsync_WithAToken_PassesItToEveryMiddlewareAndTheHandlerAsync()
+    {
+        var log = new TokenLog();
+        using IHost host = CommandTestHost.Create(services =>
+        {
+            services.AddSingleton(log);
+            services.AddPipelineMiddleware<CommandContext, TokenRecordingMiddleware>();
+            services.AddCommandHandler<TokenProbe, TokenProbeHandler>();
+        });
+        using var cancellation = new CancellationTokenSource();
+
+        await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new TokenProbe(), cancellation.Token));
+
+        CancellationToken[] expected = [cancellation.Token, cancellation.Token];
+        Assert.Equal(expected, log.Tokens);
     }
 
     // Dispatches CreateOrder from inside its handler and unwraps the result, so the nested failure throws.
@@ -472,6 +479,41 @@ public class CommandDispatcherTests
         {
             await Task.Yield();
             return OperationResult.NoContent();
+        }
+    }
+    // Not sealed, so a record can derive from it: the derived record is another command.
+    private record Rename(string Name) : ICommand;
+
+    private sealed record RenameWithReason(string Name, string Reason) : Rename(Name);
+
+    private sealed class RenameHandler : ICommandHandler<Rename>
+    {
+        public Task<OperationResult> HandleAsync(Rename command, CancellationToken cancellationToken)
+            => Task.FromResult(OperationResult.NoContent());
+    }
+
+    private sealed class TokenLog
+    {
+        public List<CancellationToken> Tokens { get; } = [];
+    }
+
+    private sealed class TokenRecordingMiddleware(TokenLog log) : IPipelineMiddleware<CommandContext>
+    {
+        public Task InvokeAsync(CommandContext context, PipelineDelegate<CommandContext> next, CancellationToken cancellationToken = default)
+        {
+            log.Tokens.Add(cancellationToken);
+            return next(context, cancellationToken);
+        }
+    }
+
+    private sealed record TokenProbe : ICommand;
+
+    private sealed class TokenProbeHandler(TokenLog log) : ICommandHandler<TokenProbe>
+    {
+        public Task<OperationResult> HandleAsync(TokenProbe command, CancellationToken cancellationToken)
+        {
+            log.Tokens.Add(cancellationToken);
+            return Task.FromResult(OperationResult.NoContent());
         }
     }
 }
