@@ -8,6 +8,11 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # Trusted publishing: the job's GitHub OIDC token is exchanged for a short-lived nuget.org API key, so the
+    # repository holds no long-lived key. The nuget.org policy names this repository and this workflow file.
+    permissions:
+      contents: read
+      id-token: write
 
     steps:
       - uses: actions/checkout@v5
@@ -59,5 +64,12 @@ jobs:
         env:
           GITHUB_TAG: ${{ github.event.release.tag_name }}
 
+      # Right before the push: the temporary key is valid for one hour.
+      - name: NuGet login (OIDC to temporary API key)
+        id: login
+        uses: NuGet/login@v1
+        with:
+          user: ${{ secrets.NUGET_USER }}
+
       - name: Push to NuGet
-        run: dotnet nuget push ./nupkgs/*.nupkg --api-key ${{ secrets.NUGET_API_KEY }} --source https://api.nuget.org/v3/index.json --skip-duplicate
+        run: dotnet nuget push ./nupkgs/*.nupkg --api-key ${{ steps.login.outputs.NUGET_API_KEY }} --source https://api.nuget.org/v3/index.json --skip-duplicate
