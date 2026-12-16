@@ -44,7 +44,10 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@v5
         with:
-          dotnet-version: 10.0.x
+          # The 11 SDK builds (global.json); the 10 runtime runs the net10.0 tests and samples.
+          dotnet-version: |
+            10.0.x
+            11.0.x
 
       - name: Restore dependencies
         run: dotnet restore
@@ -82,7 +85,10 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@v5
         with:
-          dotnet-version: 10.0.x
+          # The 11 SDK builds (global.json); the 10 runtime runs the net10.0 tests and samples.
+          dotnet-version: |
+            10.0.x
+            11.0.x
 
       - name: Install NativeAOT prerequisites
         run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev
@@ -112,7 +118,10 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@v5
         with:
-          dotnet-version: 10.0.x
+          # The 11 SDK builds (global.json); the 10 runtime runs the net10.0 tests and samples.
+          dotnet-version: |
+            10.0.x
+            11.0.x
 
       # A server that hosts a Blazor WebAssembly client that references a localized library, in the MODERN layout
       # (composition via the static web asset pipeline, no Microsoft.AspNetCore.Components.WebAssembly.Server — the

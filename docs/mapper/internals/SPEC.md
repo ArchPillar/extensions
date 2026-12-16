@@ -1097,7 +1097,7 @@ Mapper/
 
 ## Target Frameworks
 
-- .NET 9 and .NET 10 (`net9.0;net10.0`)
+- .NET 10 and .NET 11 (`net10.0;net11.0`)
 - C# 14 (`LangVersion 14.0`)
 
 ---

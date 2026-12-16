@@ -3,6 +3,8 @@
     <PropertyGroup>
         <!-- Default values -->
         <TargetFramework>net10.0</TargetFramework>
+        <!-- The frameworks every published package ships for, and every test project runs on. -->
+        <ArchPillarTargetFrameworks>net10.0;net11.0</ArchPillarTargetFrameworks>
         <LangVersion>14.0</LangVersion>
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
