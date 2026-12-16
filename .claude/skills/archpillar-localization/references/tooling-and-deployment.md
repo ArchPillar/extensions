@@ -136,7 +136,6 @@ app. Three deployment gotchas:
 ## SDK requirement (the silent gotcha)
 
 The analyzer and generator are built against a modern Roslyn, so the **build** needs **.NET SDK
-9.0.3xx+** (any .NET 10 SDK). On an older SDK the package restores and the runtime works, but
+9.0.3xx+** (any .NET 10 or 11 SDK, which the `net10.0` floor already requires). On an older SDK
 extraction and the `APL` diagnostics **silently do nothing** — no template, no warnings. If keys
-aren't extracted, check `dotnet --version` first. This is independent of the target framework
-(`net9.0` builds fine on a new SDK).
+aren't extracted, check `dotnet --version` first.

@@ -294,7 +294,7 @@ public static class PrincipalApplicationBuilderExtensions
 }
 ```
 
-Both packages target `net10.0` and are `IsTrimmable` and `IsAotCompatible`.
+Both packages target `net10.0;net11.0` and are `IsTrimmable` and `IsAotCompatible`.
 
 ## Error philosophy
 

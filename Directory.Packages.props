@@ -6,27 +6,6 @@
     </PropertyGroup>
 
     <!-- ================================================================== -->
-    <!-- Framework-specific: .NET 9                                         -->
-    <!-- ================================================================== -->
-    <ItemGroup Condition="'$(TargetFramework)' == 'net9.0'">
-        <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="9.0.23" />
-        <PackageVersion Include="Microsoft.EntityFrameworkCore.Relational" Version="9.0.23" />
-        <PackageVersion Include="Microsoft.EntityFrameworkCore.Sqlite" Version="9.0.23" />
-        <PackageVersion Include="Microsoft.EntityFrameworkCore.InMemory" Version="9.0.23" />
-        <PackageVersion Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="9.0.23" />
-        <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="9.0.23" />
-        <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly" Version="9.0.23" />
-        <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="9.0.4" />
-        <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="9.0.23" />
-        <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="9.0.23" />
-        <PackageVersion Include="Microsoft.Extensions.Localization" Version="9.0.23" />
-        <PackageVersion Include="Microsoft.Extensions.Localization.Abstractions" Version="9.0.23" />
-        <PackageVersion Include="Microsoft.Extensions.Hosting" Version="9.0.23" />
-        <PackageVersion Include="Microsoft.Extensions.Logging" Version="9.0.23" />
-        <PackageVersion Include="Microsoft.Extensions.Logging.Console" Version="9.0.23" />
-    </ItemGroup>
-
-    <!-- ================================================================== -->
     <!-- Framework-specific: .NET 10                                        -->
     <!-- ================================================================== -->
     <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
@@ -51,6 +30,29 @@
         <PackageVersion Include="SQLitePCLRaw.lib.e_sqlite3" Version="2.1.14" />
         <PackageVersion Include="Microsoft.OpenApi" Version="2.13.1" />
         <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
+    </ItemGroup>
+
+    <!-- ================================================================== -->
+    <!-- Framework-specific: .NET 11                                        -->
+    <!-- ================================================================== -->
+    <ItemGroup Condition="'$(TargetFramework)' == 'net11.0'">
+        <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="11.0.1" />
+        <PackageVersion Include="Microsoft.EntityFrameworkCore.Relational" Version="11.0.1" />
+        <PackageVersion Include="Microsoft.EntityFrameworkCore.Sqlite" Version="11.0.1" />
+        <PackageVersion Include="Microsoft.EntityFrameworkCore.InMemory" Version="11.0.1" />
+        <PackageVersion Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="11.0.1" />
+        <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="11.0.1" />
+        <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly" Version="11.0.1" />
+        <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="11.0.1" />
+        <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="11.0.1" />
+        <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="11.0.0" />
+        <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="11.0.1" />
+        <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="11.0.1" />
+        <PackageVersion Include="Microsoft.Extensions.Localization" Version="11.0.1" />
+        <PackageVersion Include="Microsoft.Extensions.Localization.Abstractions" Version="11.0.1" />
+        <PackageVersion Include="Microsoft.Extensions.Hosting" Version="11.0.1" />
+        <PackageVersion Include="Microsoft.Extensions.Logging" Version="11.0.1" />
+        <PackageVersion Include="Microsoft.Extensions.Logging.Console" Version="11.0.1" />
     </ItemGroup>
 
     <!-- ================================================================== -->
