@@ -17,6 +17,14 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      # First, so a broken trusted publishing setup fails in seconds rather than after build and test. The
+      # temporary key lasts one hour, which outlives the job's 20-minute cap.
+      - name: NuGet login (OIDC to temporary API key)
+        id: login
+        uses: NuGet/login@v1
+        with:
+          user: ${{ secrets.NUGET_USER }}
+
       - name: Setup .NET
         uses: actions/setup-dotnet@v5
         with:
@@ -63,13 +71,6 @@ jobs:
           done
         env:
           GITHUB_TAG: ${{ github.event.release.tag_name }}
-
-      # Right before the push: the temporary key is valid for one hour.
-      - name: NuGet login (OIDC to temporary API key)
-        id: login
-        uses: NuGet/login@v1
-        with:
-          user: ${{ secrets.NUGET_USER }}
 
       - name: Push to NuGet
         run: dotnet nuget push ./nupkgs/*.nupkg --api-key ${{ steps.login.outputs.NUGET_API_KEY }} --source https://api.nuget.org/v3/index.json --skip-duplicate
