@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <!-- Local-feed mode until Commands is published: packed from the branch into local-feed/. -->
+    <PackageReference Include="ArchPillar.Extensions.Commands" Version="0.1.0-oracle-local" />
+    <PackageReference Include="ArchPillar.Extensions.Commands.Testing" Version="0.1.0-oracle-local" />
+  </ItemGroup>
+</Project>

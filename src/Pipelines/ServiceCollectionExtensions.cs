@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -48,7 +49,9 @@ public static class ServiceCollectionExtensions
     /// Thrown if <paramref name="pipelineLifetime"/> is <see cref="ServiceLifetime.Singleton"/>
     /// and the resolved handler lifetime is <see cref="ServiceLifetime.Scoped"/>.
     /// </exception>
-    public static IServiceCollection AddPipeline<T, THandler>(
+    public static IServiceCollection AddPipeline<
+        T,
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] THandler>(
         this IServiceCollection services,
         ServiceLifetime pipelineLifetime = ServiceLifetime.Scoped,
         ServiceLifetime? handlerLifetime = null)
@@ -133,7 +136,9 @@ public static class ServiceCollectionExtensions
     /// <param name="lifetime">Lifetime for the middleware. Defaults to <see cref="ServiceLifetime.Scoped"/>.</param>
     /// <returns>The service collection, for chaining.</returns>
     /// <exception cref="ArgumentNullException">Thrown if <paramref name="services"/> is <c>null</c>.</exception>
-    public static IServiceCollection AddPipelineMiddleware<T, TMiddleware>(
+    public static IServiceCollection AddPipelineMiddleware<
+        T,
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TMiddleware>(
         this IServiceCollection services,
         ServiceLifetime lifetime = ServiceLifetime.Scoped)
         where TMiddleware : class, IPipelineMiddleware<T>
@@ -159,7 +164,9 @@ public static class ServiceCollectionExtensions
     /// <param name="lifetime">Lifetime for the replacement handler. Defaults to <see cref="ServiceLifetime.Scoped"/>.</param>
     /// <returns>The service collection, for chaining.</returns>
     /// <exception cref="ArgumentNullException">Thrown if <paramref name="services"/> is <c>null</c>.</exception>
-    public static IServiceCollection ReplacePipelineHandler<T, THandler>(
+    public static IServiceCollection ReplacePipelineHandler<
+        T,
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] THandler>(
         this IServiceCollection services,
         ServiceLifetime lifetime = ServiceLifetime.Scoped)
         where THandler : class, IPipelineHandler<T>

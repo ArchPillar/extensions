@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+        <GenerateDocumentationFile>false</GenerateDocumentationFile>
+        <Nullable>enable</Nullable>
+        <NoWarn>$(NoWarn);IDE0005</NoWarn>
+        <RootNamespace>Commands.AotSample</RootNamespace>
+        <!-- `dotnet publish -r <rid>` produces a native binary; a plain build keeps the
+             AOT and trim analyzers on. In the body, not on the command line, as in
+             Localization.AotSample. Never add IL warning codes to NoWarn: the NativeAOT
+             compiler honours it, and those warnings are what this sample exists to catch. -->
+        <PublishAot>true</PublishAot>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="../../../src/Commands/ArchPillar.Extensions.Commands.csproj" />
+        <ProjectReference Include="../../../src/Primitives/ArchPillar.Extensions.Primitives.csproj" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Microsoft.Extensions.Hosting" />
+    </ItemGroup>
+
+</Project>

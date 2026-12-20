@@ -6,6 +6,8 @@ in as middlewares. Every dispatch returns an `OperationResult` /
 `OperationResult<TResult>` — writes are always awaited and observed, never queued
 or discarded. AOT/trim-safe: no runtime reflection, no `MakeGenericMethod`, no
 source generators required.
+[`Commands.AotSample`](../../samples/Commands/Commands.AotSample/) proves it: CI
+publishes it as a NativeAOT binary and runs every dispatch path.
 
 ## Why?
 
@@ -104,6 +106,7 @@ return Results.Json(result.Problem, statusCode: (int)result.Status);
 
 ## Samples
 
+- [samples/Commands/Commands.AotSample](../../samples/Commands/Commands.AotSample/) — a NativeAOT console app that runs every dispatch path (typed, runtime-typed, nested, batches, validation, middleware, failures, cancellation, telemetry) and checks the outcome; CI publishes it as a native binary and runs it, so a trim or AOT regression fails the build.
 - [samples/Commands/Commands.AspireSample](../../samples/Commands/Commands.AspireSample/) — an Aspire AppHost that runs the WebApi sample beside the Aspire dashboard, so every dispatch shows up there as a span, an `archpillar.commands.dispatch.duration` measurement and a log line.
 - [samples/Commands/Commands.HostSample](../../samples/Commands/Commands.HostSample/) — a `Microsoft.Extensions.Hosting` console app dispatching a result-bearing and a no-result command, with validation, the `throw OperationResult` path, telemetry, and an optional batch handler.
 - [samples/Commands/Commands.WebApiSample](../../samples/Commands/Commands.WebApiSample/) — an ASP.NET Core Minimal-API Notes service with EF Core (SQLite in-memory), a nested-safe `TransactionMiddleware` with a nested dispatch, batching, and telemetry wired up.

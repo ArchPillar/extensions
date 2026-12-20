@@ -103,8 +103,9 @@ needs — a `DbContext`, a repository, the current-user accessor.
 Implementing the interface directly works, but the optional
 `CommandHandlerBase<TCommand>` / `CommandHandlerBase<TCommand, TResult>` base
 classes remove the boilerplate. They ship status factories
-(`Ok`, `Created`, `Accepted`, `NoContent`, `NotModified`, `NotFound`, `Conflict`,
-`Unauthorized`, `Forbidden`, `BadRequest`) and assert helpers (`EnsureFound`,
+(`Ok`, `Created`, `Accepted`, `NotFound`, `Conflict`, `Unauthorized`, `Forbidden`,
+`BadRequest`, plus `NoContent` and `NotModified` on the no-result base class,
+since a command with a result returns its value) and assert helpers (`EnsureFound`,
 `Ensure`, `EnsureAuthorized`, `EnsureNoConflict`) in the spirit of ASP.NET Core's
 `ControllerBase`. They also leave `ValidateAsync` abstract, so the subclass is
 forced to make a deliberate choice about validation rather than silently

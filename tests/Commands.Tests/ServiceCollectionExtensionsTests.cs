@@ -103,6 +103,103 @@ public class ServiceCollectionExtensionsTests
         Assert.Same(log.Markers[0], log.Markers[1]);
     }
 
+    [Fact]
+    public async Task AddCommands_MiddlewareRegisteredOnce_RunsForEveryCommandTypeAsync()
+    {
+        var log = new CompositionLog();
+        using IHost host = CommandTestHost.Create(services =>
+        {
+            services.AddSingleton(log);
+            services.AddPipelineMiddleware<CommandContext, CommandTypeRecordingMiddleware>();
+            services.AddCommandHandler<CompositionProbe, CompositionProbeHandler>();
+            services.AddCommandHandler<OtherProbe, OtherProbeHandler>();
+        });
+
+        await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new CompositionProbe()));
+        await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new OtherProbe()));
+
+        Assert.Equal([typeof(CompositionProbe), typeof(OtherProbe)], log.CommandTypes);
+    }
+
+    [Fact]
+    public async Task AddCommands_TwoMiddlewares_RunInRegistrationOrderFirstOutermostAsync()
+    {
+        var log = new CompositionLog();
+        using IHost host = CommandTestHost.Create(services =>
+        {
+            services.AddSingleton(log);
+            services.AddPipelineMiddleware<CommandContext, FirstRegisteredMiddleware>();
+            services.AddPipelineMiddleware<CommandContext, SecondRegisteredMiddleware>();
+            services.AddCommandHandler<CompositionProbe, CompositionProbeHandler>();
+        });
+
+        await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new CompositionProbe()));
+
+        Assert.Equal(["first:before", "second:before", "second:after", "first:after"], log.Entries);
+    }
+
+    [Fact]
+    public async Task AddPipeline_AfterAddCommands_DropsTheBuiltInMiddlewaresAsync()
+    {
+        using var recorder = new CommandActivityRecorder();
+        using IHost host = CommandTestHost.Create(services =>
+        {
+            services.AddCommandHandler<CompositionProbe, CompositionProbeHandler>();
+            services.AddPipeline<CommandContext, ThrowingPipelineHandler>();
+        });
+
+        // Dispatch validation would turn the exception into a 500, and telemetry would record a span.
+        await Assert.ThrowsAsync<InvalidOperationException>(() => host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new CompositionProbe())));
+
+        Assert.Empty(recorder.For<CompositionProbe>());
+    }
+
+    [Fact]
+    public async Task AddCommandHandler_SingletonLifetime_ReusesOneHandlerAcrossDispatchesAsync()
+    {
+        var log = new CompositionLog();
+        using IHost host = CommandTestHost.Create(services =>
+        {
+            services.AddSingleton(log);
+            services.AddCommandHandler<CompositionProbe, InstanceRecordingHandler>(ServiceLifetime.Singleton);
+        });
+
+        await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new CompositionProbe()));
+        await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new CompositionProbe()));
+
+        Assert.Equal(2, log.Handlers.Count);
+        Assert.Same(log.Handlers[0], log.Handlers[1]);
+    }
+
+    [Fact]
+    public async Task AddCommandHandler_DefaultLifetime_CreatesAHandlerPerDispatchAsync()
+    {
+        var log = new CompositionLog();
+        using IHost host = CommandTestHost.Create(services =>
+        {
+            services.AddSingleton(log);
+            services.AddCommandHandler<CompositionProbe, InstanceRecordingHandler>();
+        });
+
+        await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new CompositionProbe()));
+        await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new CompositionProbe()));
+
+        Assert.Equal(2, log.Handlers.Count);
+        Assert.NotSame(log.Handlers[0], log.Handlers[1]);
+    }
+
+    [Fact]
+    public async Task ValidateCommandRegistrations_NotCalled_BrokenHandlerFailsAtFirstDispatchAsync()
+    {
+        using IHost host = BuildUnvalidatedHost(services => services.AddCommandHandler<CompositionProbe, BrokenHandler>());
+
+        OperationResult result = await host.Services.DispatchAsync(dispatcher => dispatcher.SendAsync(new CompositionProbe()));
+
+        Assert.Equal(OperationStatus.InternalServerError, result.Status);
+        InvalidOperationException exception = Assert.IsType<InvalidOperationException>(result.Exception);
+        Assert.Contains(nameof(MissingDependency), exception.Message, StringComparison.Ordinal);
+    }
+
     // Without the Development environment, so ValidateOnBuild does not reject a
     // broken dependency before ValidateCommandRegistrations gets to report it.
     private static IHost BuildUnvalidatedHost(Action<IServiceCollection> configure)
@@ -122,6 +219,58 @@ public class ServiceCollectionExtensionsTests
 
         public override Task<OperationResult> HandleAsync(CompositionProbe command, CancellationToken cancellationToken)
             => NoContent();
+    }
+
+    private sealed record OtherProbe : ICommand;
+
+    private sealed class OtherProbeHandler : ICommandHandler<OtherProbe>
+    {
+        public Task<OperationResult> HandleAsync(OtherProbe command, CancellationToken cancellationToken)
+            => Task.FromResult(OperationResult.NoContent());
+    }
+
+    private sealed class InstanceRecordingHandler(CompositionLog log) : ICommandHandler<CompositionProbe>
+    {
+        public Task<OperationResult> HandleAsync(CompositionProbe command, CancellationToken cancellationToken)
+        {
+            log.Handlers.Add(this);
+            return Task.FromResult(OperationResult.NoContent());
+        }
+    }
+
+    private sealed class ThrowingPipelineHandler : IPipelineHandler<CommandContext>
+    {
+        public Task HandleAsync(CommandContext context, CancellationToken cancellationToken = default)
+            => throw new InvalidOperationException("The replacement pipeline's handler failed.");
+    }
+
+    private sealed class CommandTypeRecordingMiddleware(CompositionLog log) : IPipelineMiddleware<CommandContext>
+    {
+        public Task InvokeAsync(CommandContext context, PipelineDelegate<CommandContext> next, CancellationToken cancellationToken = default)
+        {
+            log.CommandTypes.Add(context.CommandType);
+            return next(context, cancellationToken);
+        }
+    }
+
+    private sealed class FirstRegisteredMiddleware(CompositionLog log) : IPipelineMiddleware<CommandContext>
+    {
+        public async Task InvokeAsync(CommandContext context, PipelineDelegate<CommandContext> next, CancellationToken cancellationToken = default)
+        {
+            log.Entries.Add("first:before");
+            await next(context, cancellationToken);
+            log.Entries.Add("first:after");
+        }
+    }
+
+    private sealed class SecondRegisteredMiddleware(CompositionLog log) : IPipelineMiddleware<CommandContext>
+    {
+        public async Task InvokeAsync(CommandContext context, PipelineDelegate<CommandContext> next, CancellationToken cancellationToken = default)
+        {
+            log.Entries.Add("second:before");
+            await next(context, cancellationToken);
+            log.Entries.Add("second:after");
+        }
     }
 
     private sealed class ScopeRecordingHandler(ScopeMarker marker, CompositionLog log) : CommandHandlerBase<CompositionProbe>
@@ -167,6 +316,10 @@ public class ServiceCollectionExtensionsTests
         public List<string> Entries { get; } = [];
 
         public List<ScopeMarker> Markers { get; } = [];
+
+        public List<Type> CommandTypes { get; } = [];
+
+        public List<object> Handlers { get; } = [];
     }
 
     [Fact]
