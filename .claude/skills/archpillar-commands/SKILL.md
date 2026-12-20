@@ -28,7 +28,7 @@ assembly scanning, no exceptions for expected outcomes, and no reflection at dis
 | **Package** | `ArchPillar.Extensions.Commands` |
 | **Test add-on** | `ArchPillar.Extensions.Commands.Testing` (opt-in, test projects only) |
 | **Install** | `dotnet add package ArchPillar.Extensions.Commands --prerelease` |
-| **Target framework** | `net10.0` (a `net9.0` project cannot reference it) |
+| **Target frameworks** | `net10.0`, `net11.0` |
 | **License** | MIT |
 | **Repo / docs** | `github.com/ArchPillar/extensions` · [docs/commands](https://github.com/ArchPillar/extensions/tree/main/docs/commands) (not indexed in Context7) |
 

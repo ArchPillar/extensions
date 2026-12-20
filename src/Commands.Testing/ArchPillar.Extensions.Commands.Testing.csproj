@@ -1,6 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
+    <TargetFramework />
+    <TargetFrameworks>$(ArchPillarTargetFrameworks)</TargetFrameworks>
+  </PropertyGroup>
+
+  <PropertyGroup>
     <PackageId>ArchPillar.Extensions.Commands.Testing</PackageId>
     <Description>Test helpers for ArchPillar.Extensions.Commands: a real IHost with AddCommands() and scope validation, one dispatch per scope, and a recorder for command activities. Test-framework agnostic.</Description>
     <PackageTags>archpillar;commands;testing;dispatcher;di;pipeline</PackageTags>
