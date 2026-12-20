@@ -71,7 +71,7 @@ Each test class gets an isolated database (created/dropped automatically).
 ## Code Style (enforced by .editorconfig)
 
 ### Language & Framework
-- .NET 9/10 for the published packages (`net9.0;net10.0`), .NET 10 for everything else (tests, samples, benchmarks); C# 14 (`LangVersion 14.0`)
+- .NET 10/11 for the published packages and the tests (`net10.0;net11.0`, owned by `ArchPillarTargetFrameworks` in `Directory.Build.props`), .NET 10 for everything else (samples, benchmarks, tools); built with the .NET 11 SDK; C# 14 (`LangVersion 14.0`)
 - `<Nullable>enable</Nullable>` — strict nullable reference types everywhere
 - `<ImplicitUsings>enable</ImplicitUsings>`
 - File-scoped namespaces: `namespace Foo;` (warning-level enforcement)

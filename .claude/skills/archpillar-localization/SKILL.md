@@ -28,7 +28,7 @@ state, no name-based lookup.
 | **Core package** | `ArchPillar.Extensions.Localization` (runtime + analyzer + generator, no setup) |
 | **Install** | `dotnet add package ArchPillar.Extensions.Localization --prerelease` |
 | **Tooling** | `dotnet tool install -g ArchPillar.Extensions.Localization.Tooling --prerelease` (the `dotnet apl` CLI) |
-| **Target frameworks** | `net9.0`, `net10.0` |
+| **Target frameworks** | `net10.0`, `net11.0` |
 | **License** | MIT |
 | **Repo / docs** | `github.com/ArchPillar/extensions` · Context7 `archpillar/extensions` |
 
@@ -74,9 +74,8 @@ These are the habits to unlearn coming from `.resx` / `IStringLocalizer` / `stri
 5. **Catalogs are generated, never hand-authored.** `dotnet apl` produces and reconciles the
    per-language files from your code. Do not write XLIFF/ARB/PO by hand.
 6. **Extraction needs a recent SDK.** The generator/analyzer require **.NET SDK 9.0.3xx+** (any
-   .NET 10 SDK). On an older SDK the package still restores and runs, but extraction and the `APL`
-   diagnostics **silently do nothing** — if keys aren't extracted, check `dotnet --version` first.
-   (This is independent of the target framework; `net9.0` is fine.)
+   .NET 10 or 11 SDK, which the `net10.0` floor already requires). On an older SDK extraction and the
+   `APL` diagnostics **silently do nothing** — if keys aren't extracted, check `dotnet --version` first.
 7. **Custom wrapper APIs need the attributes.** Detection is attribute-driven, not name-based. If
    you write your own method that forwards a translatable string, mark the parameter
    `[Translatable]` / `[TranslationDefault]` so the generator and analyzer recognize it.

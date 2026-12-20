@@ -1,0 +1,11 @@
+<Project>
+
+    <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+
+    <PropertyGroup>
+        <!-- Run every test on each framework the packages ship for, so each build of a package is exercised. -->
+        <TargetFramework />
+        <TargetFrameworks>$(ArchPillarTargetFrameworks)</TargetFrameworks>
+    </PropertyGroup>
+
+</Project>

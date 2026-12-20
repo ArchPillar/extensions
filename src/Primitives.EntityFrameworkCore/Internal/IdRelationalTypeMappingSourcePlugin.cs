@@ -42,7 +42,6 @@ internal sealed class IdRelationalTypeMappingSourcePlugin : IRelationalTypeMappi
             typeof(IdValueComparer<>).MakeGenericType(typeArg))!;
 
         return guidMapping.Clone(
-            clrType: clrType,
             converter: converter,
             comparer: comparer);
     }
