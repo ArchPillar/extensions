@@ -54,8 +54,11 @@
         <PackageVersion Include="Microsoft.Extensions.Localization" Version="11.0.1" />
         <PackageVersion Include="Microsoft.Extensions.Localization.Abstractions" Version="11.0.1" />
         <PackageVersion Include="Microsoft.Extensions.Hosting" Version="11.0.1" />
+        <PackageVersion Include="Microsoft.Extensions.Diagnostics" Version="11.0.1" />
         <PackageVersion Include="Microsoft.Extensions.Logging" Version="11.0.1" />
+        <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="11.0.1" />
         <PackageVersion Include="Microsoft.Extensions.Logging.Console" Version="11.0.1" />
+        <PackageVersion Include="Microsoft.Extensions.Diagnostics.Testing" Version="11.1.0" />
     </ItemGroup>
 
     <!-- ================================================================== -->
