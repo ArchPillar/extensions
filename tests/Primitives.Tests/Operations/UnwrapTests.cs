@@ -28,31 +28,6 @@ public class UnwrapTests
     }
 
     [Fact]
-    public void Unwrap_BaseOnSuccess_DoesNotThrow()
-    {
-        var result = OperationResult.Ok();
-
-        Exception? thrown = Record.Exception(() =>
-        {
-            result.Unwrap();
-        });
-
-        Assert.Null(thrown);
-    }
-
-    [Fact]
-    public void Unwrap_BaseOnFailure_ThrowsOperationException()
-    {
-        OperationFailure result = OperationResult.Conflict("dup");
-
-        OperationException ex = Assert.Throws<OperationException>(() =>
-        {
-            result.Unwrap();
-        });
-        Assert.Same(result, ex.Result);
-    }
-
-    [Fact]
     public async Task UnwrapAsync_OnTypedSuccess_ReturnsValueAsync()
     {
         var order = new Order(2);
@@ -74,29 +49,9 @@ public class UnwrapTests
     }
 
     [Fact]
-    public async Task UnwrapAsync_OnBaseSuccess_CompletesAsync()
-    {
-        Task<OperationResult> task = OperationResult.Ok();
-
-        Exception? thrown = await Record.ExceptionAsync(() => task.UnwrapAsync());
-
-        Assert.Null(thrown);
-    }
-
-    [Fact]
-    public async Task UnwrapAsync_OnBaseFailure_ThrowsAsync()
-    {
-        Task<OperationResult> task = Task.FromResult<OperationResult>(OperationResult.Conflict("dup"));
-
-        OperationException ex = await Assert.ThrowsAsync<OperationException>(() => task.UnwrapAsync());
-
-        Assert.Equal(OperationStatus.Conflict, ex.Result.Status);
-    }
-
-    [Fact]
     public async Task UnwrapAsync_NullTask_ThrowsAsync()
     {
-        Task<OperationResult>? task = null;
+        Task<OperationResult<Order>>? task = null;
         await Assert.ThrowsAsync<ArgumentNullException>(() => task!.UnwrapAsync());
     }
 }

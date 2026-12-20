@@ -15,19 +15,6 @@ namespace ArchPillar.Extensions.Operations;
 public static class OperationResultExtensions
 {
     /// <summary>
-    /// Awaits <paramref name="task"/>, then asserts the operation succeeded.
-    /// Throws <see cref="OperationException"/> on failure.
-    /// </summary>
-    /// <param name="task">The task producing the result.</param>
-    /// <returns>A task that completes when the operation succeeded.</returns>
-    public static async Task UnwrapAsync(this Task<OperationResult> task)
-    {
-        ArgumentNullException.ThrowIfNull(task);
-        OperationResult result = await task.ConfigureAwait(false);
-        result.Unwrap();
-    }
-
-    /// <summary>
     /// Awaits <paramref name="task"/>, then returns the payload on success.
     /// Throws <see cref="OperationException"/> on failure.
     /// </summary>

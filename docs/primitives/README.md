@@ -84,23 +84,23 @@ public Task<OperationResult<Order>> HandleAsync(...) { var order = ...; return o
 ## Status checks
 
 ```csharp
-result.IsSuccess          // true when (int)Status is in [200, 300)
+result.IsSuccess          // true when (int)Status is in [200, 400): Status.IsSuccess()
 result.IsFailure          // !IsSuccess
 result.ThrowIfFailed();   // throws OperationException carrying the result; returns result for chaining
+result.ThrowIfFailed(except: OperationStatus.NotFound);   // ...except for the statuses you handle yourself
+result.WithResult<Invoice>();   // the same failure as OperationResult<Invoice>, to pass it on
 ```
 
 ## Unwrap
 
-When you reach the boundary where you actually want the typed value, `Unwrap` is a one-call shortcut that throws on failure. Sync as an instance method, async as an extension on the task itself:
+When you reach the boundary where you actually want the typed value, `Unwrap` is a one-call shortcut that throws on failure. Sync as an instance method, async as an extension on the task itself (a non-generic result has no value to unwrap — use `ThrowIfFailed()`):
 
 ```csharp
 // Sync
 Order order = result.Unwrap();
-result.Unwrap();                                              // void on the non-generic — asserts success
 
-// Async — extension on Task<OperationResult<T>> / Task<OperationResult>
+// Async — extension on Task<OperationResult<T>>
 var order = await dispatcher.SendAsync(getOrder).UnwrapAsync();
-await       dispatcher.SendAsync(cancelOrder).UnwrapAsync();
 ```
 
 Failure becomes an `OperationException` carrying the original result — catch it if you want status-aware handling, or let it propagate to the surrounding handler.
@@ -125,6 +125,7 @@ OperationResult.Ok();
 OperationResult.Created();
 OperationResult.Accepted();
 OperationResult.NoContent();
+OperationResult.NotModified();
 ```
 
 **Success — value-bearing, generic on the method:**

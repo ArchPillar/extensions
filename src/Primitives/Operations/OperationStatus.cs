@@ -30,6 +30,9 @@ public enum OperationStatus
     /// <summary>204 No Content — the operation succeeded with no value to return.</summary>
     NoContent = 204,
 
+    /// <summary>304 Not Modified — the operation succeeded and changed nothing.</summary>
+    NotModified = 304,
+
     /// <summary>400 Bad Request — the input is syntactically invalid.</summary>
     BadRequest = 400,
 

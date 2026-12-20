@@ -15,6 +15,7 @@ OperationResult.Ok();                  // 200, no value
 OperationResult.Created();             // 201
 OperationResult.Accepted();            // 202
 OperationResult.NoContent();           // 204
+OperationResult.NotModified();         // 304, the operation changed nothing
 
 OperationResult.Ok(order);             // OperationResult<Order>
 OperationResult.Created(orderId);      // OperationResult<Guid>
@@ -68,10 +69,18 @@ var status   = (OperationStatus)418;          // custom domain code — casting 
 
 > The named set is deliberately narrow — the codes commonly returned from command handlers.
 > When you genuinely need 418, cast `(OperationStatus)418`; success is defined numerically
-> (`[200, 300)`), so a custom 2xx still counts as success.
+> (`[200, 400)`), so a custom 2xx or a 3xx from an HTTP boundary still counts as success.
 
-Two extension methods give the canonical RFC 7807 metadata for a status, and are the defaults
-the failure factories apply:
+Extension methods on the status tell you its class:
+
+```csharp
+OperationStatus.NotModified.IsSuccess();               // true: [200, 400)
+OperationStatus.Conflict.IsClientError();              // true: [400, 500)
+OperationStatus.InternalServerError.IsServerError();   // true: [500, 600)
+```
+
+Two more give the canonical RFC 7807 metadata for a status, and are the defaults the failure
+factories apply:
 
 ```csharp
 OperationStatus.NotFound.Type();    // "not_found"
@@ -173,12 +182,13 @@ dance.
 ```csharp
 // Sync
 Order order = result.Unwrap();        // returns Value on success, throws on failure
-nonGenericResult.Unwrap();            // void — asserts success on the non-generic result
 
-// Async — extension on Task<OperationResult<T>> / Task<OperationResult>
+// Async — extension on Task<OperationResult<T>>
 Order order = await dispatcher.SendAsync(getOrder).UnwrapAsync();
-await        dispatcher.SendAsync(cancelOrder).UnwrapAsync();
 ```
+
+A non-generic `OperationResult` carries no value, so there is nothing to unwrap: assert its
+success with [`ThrowIfFailed()`](#throwiffailed).
 
 The thrown `OperationException` carries the original result — catch it for status-aware
 handling, or let it propagate to a boundary handler that maps it back to a response.
@@ -192,6 +202,39 @@ on, and is useful when you want to assert success mid-pipeline without consuming
 ```csharp
 OperationResult result = service.Reserve(orderId).ThrowIfFailed();
 // continues only on success; `result` is the same instance, IsSuccess == true
+```
+
+Pass the failure statuses you handle yourself as `except`, and those come back instead of
+throwing. Name the argument, so the call cannot be read as "throw on NotFound":
+
+```csharp
+OperationResult<Order> order = await dispatcher.SendAsync(getOrder);
+order.ThrowIfFailed(except: OperationStatus.NotFound);
+// a 404 comes through for you to handle; any other failure throws
+OperationResult reserved = service.Reserve(orderId).ThrowIfFailed(except: [OperationStatus.NotFound, OperationStatus.Conflict]);
+```
+
+## WithResult
+
+`WithResult<TValue>()` returns a result as `OperationResult<TValue>`, so a failure can travel
+on from code that returns a different result type:
+
+- an `OperationResult<TValue>` returns itself;
+- a failure of any other type becomes a new `OperationResult<TValue>` with the same `Status`,
+  `Problem` and `Exception`;
+- a success of another type throws `InvalidOperationException`: there is no `TValue` to carry.
+
+```csharp
+public async Task<OperationResult<Invoice>> HandleAsync(InvoiceOrder command, CancellationToken cancellationToken)
+{
+    OperationResult<Order> order = await dispatcher.SendAsync(new GetOrder(command.OrderId), cancellationToken);
+    if (order.IsFailure)
+    {
+        return order.WithResult<Invoice>();   // the same 404 or 403, now typed for this handler
+    }
+
+    // ...
+}
 ```
 
 ## EF Core integration (`ArchPillar.Extensions.Primitives.EntityFrameworkCore`)
