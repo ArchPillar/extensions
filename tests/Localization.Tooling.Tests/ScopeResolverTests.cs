@@ -37,8 +37,8 @@ public sealed class ScopeResolverTests : IDisposable
     public void Resolve_Project_CoversEveryConfigurationAndTargetFrameworkOfItsOwnAssembly()
     {
         var project = MakeProject("App.Web");
-        WriteAssembly("App.Web", "bin", "Debug", "net9.0", "App.Web.dll");
-        WriteAssembly("App.Web", "bin", "Release", "net10.0", "App.Web.dll");
+        WriteAssembly("App.Web", "bin", "Debug", "net10.0", "App.Web.dll");
+        WriteAssembly("App.Web", "bin", "Release", "net11.0", "App.Web.dll");
 
         IReadOnlyList<string> resolved = ScopeResolver.Resolve(new ScopeOptions(null, null, project, null, Recurse: false));
 

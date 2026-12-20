@@ -328,10 +328,11 @@ public sealed class UnresolvableWrapperTests : IDisposable
         var repository = TestToolchain.RepositoryRoot();
         var build = Path.Combine(repository, "src", "Localization.Analyzers", "build", "ArchPillar.Extensions.Localization");
 
-        // The tool's own output, not the copy in this test's bin: that one sits beside net10.0 builds of its
-        // dependencies, which a net9.0 tool cannot load. The configuration is whichever this test was built in.
+        // The tool's own output, not the copy in this test's bin: that one sits beside builds of its dependencies
+        // for whichever framework this test runs on (net11.0 included), which the net10.0 tool cannot load. The
+        // configuration is whichever this test was built in.
         var configuration = new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name;
-        var tool = Path.Combine(repository, "src", "Localization.Tooling", "bin", configuration, "net9.0", "ArchPillar.Extensions.Localization.Tooling.dll");
+        var tool = Path.Combine(repository, "src", "Localization.Tooling", "bin", configuration, "net10.0", "ArchPillar.Extensions.Localization.Tooling.dll");
         var packages = string.Join(
             "\n",
             Enumerable.Range(0, 300).Select(index =>

@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
+    <TargetFramework />
+    <TargetFrameworks>$(ArchPillarTargetFrameworks)</TargetFrameworks>
     <RootNamespace>ArchPillar.Extensions.Models.EntityFrameworkCore</RootNamespace>
   </PropertyGroup>
 
