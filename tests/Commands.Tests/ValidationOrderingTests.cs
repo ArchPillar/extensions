@@ -1,7 +1,9 @@
+using ArchPillar.Extensions.Commands.Testing;
 using ArchPillar.Extensions.Commands.Validation;
 using ArchPillar.Extensions.Pipelines;
 using ArchPillar.Extensions.Operations;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 
 namespace ArchPillar.Extensions.Commands;
 
@@ -59,15 +61,14 @@ public class ValidationOrderingTests
     {
         var log = new OrderingLog();
 
-        using ServiceProvider provider = BuildProvider(s =>
+        using IHost host = CommandTestHost.Create(s =>
         {
             s.AddSingleton(log);
-            s.AddCommands();
             s.AddCommandHandler<DoThing, DoThingHandler>();
             s.AddPipelineMiddleware<CommandContext, TracingMiddleware>();
         });
 
-        using IServiceScope scope = provider.CreateScope();
+        using IServiceScope scope = host.Services.CreateScope();
         ICommandDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ICommandDispatcher>();
 
         OperationResult result = await dispatcher.SendAsync(new DoThing("ok"));
@@ -83,15 +84,14 @@ public class ValidationOrderingTests
     {
         var log = new OrderingLog();
 
-        using ServiceProvider provider = BuildProvider(s =>
+        using IHost host = CommandTestHost.Create(s =>
         {
             s.AddSingleton(log);
-            s.AddCommands();
             s.AddCommandHandler<DoThing, DoThingHandler>();
             s.AddPipelineMiddleware<CommandContext, TracingMiddleware>();
         });
 
-        using IServiceScope scope = provider.CreateScope();
+        using IServiceScope scope = host.Services.CreateScope();
         ICommandDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ICommandDispatcher>();
 
         OperationResult result = await dispatcher.SendAsync(new DoThing(""));
@@ -103,16 +103,5 @@ public class ValidationOrderingTests
         Assert.Equal(
             ["user-middleware:before", "validate", "user-middleware:after"],
             log.Events);
-    }
-
-    private static ServiceProvider BuildProvider(Action<IServiceCollection> configure)
-    {
-        var services = new ServiceCollection();
-        configure(services);
-        return services.BuildServiceProvider(new ServiceProviderOptions
-        {
-            ValidateScopes = true,
-            ValidateOnBuild = true,
-        });
     }
 }

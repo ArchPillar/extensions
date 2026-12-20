@@ -19,7 +19,7 @@ internal sealed class CancelOrderHandler(InMemoryOrderStore store, ILogger<Cance
         if (!store.TryGet(command.OrderId, out _))
         {
             // Implicit conversion: OperationResult -> Exception (OperationException carrying the result).
-            // ExceptionMiddleware unwraps it back into the dispatcher's returned result.
+            // Dispatch validation unwraps it back into the dispatcher's returned result.
             throw OperationResult.NotFound($"Order {command.OrderId} not found.");
         }
 

@@ -3,20 +3,28 @@ using ArchPillar.Extensions.Operations;
 namespace ArchPillar.Extensions.Commands.Validation;
 
 /// <summary>
-/// Builds <see cref="OperationResult"/> / <see cref="OperationProblem"/>
-/// values from an <see cref="IValidationContext"/>'s accumulated entries.
+/// Turns an <see cref="IValidationContext"/>'s accumulated entries into the
+/// dispatch's failure.
 /// </summary>
 public static class ValidationContextExtensions
 {
     /// <summary>
-    /// Folds the accumulated entries into an <see cref="OperationFailure"/>:
-    /// field-bearing errors are grouped into <see cref="OperationProblem.Errors"/>,
-    /// the result <see cref="OperationResult.Status"/> follows the precedence
-    /// <c>401 &gt; 403 &gt; 404 &gt; 409 &gt; 412 &gt; 400 &gt; 422</c>, and the
-    /// highest-precedence top-level error's title/detail/extensions
-    /// promote onto <see cref="OperationProblem.Title"/> /
-    /// <see cref="OperationProblem.Detail"/> /
-    /// <see cref="OperationProblem.Extensions"/>.
+    /// Folds the accumulated entries into an <see cref="OperationFailure"/>.
+    /// The status is the leading error's: <c>401</c> and <c>403</c> win over
+    /// every other status; otherwise the smallest status wins, whatever order
+    /// the errors were recorded in.
+    /// <list type="bullet">
+    /// <item><description><b>One error</b> describes the whole failure: the
+    /// problem takes its type, detail and extensions, and lists it under its
+    /// field when it has one.</description></item>
+    /// <item><description><b>A <c>401</c> or <c>403</c></b> discards every
+    /// other error: the problem describes the access failure
+    /// alone.</description></item>
+    /// <item><description><b>Several errors</b> make a generic problem of type
+    /// <c>validation</c> that lists every error in
+    /// <see cref="OperationProblem.Errors"/>, keyed by field; errors without a
+    /// field are listed under the empty key.</description></item>
+    /// </list>
     /// </summary>
     /// <param name="context">The validation context with accumulated entries.</param>
     /// <returns>
@@ -35,76 +43,76 @@ public static class ValidationContextExtensions
             return null;
         }
 
-        OperationStatus status = OperationStatus.BadRequest;
-        ValidationEntry? topLevelDriver = null;
-
-        foreach (ValidationEntry entry in entries)
-        {
-            OperationStatus entryStatus = entry.Error.Status;
-            if (PrecedenceRank(entryStatus) > PrecedenceRank(status))
-            {
-                status = entryStatus;
-            }
-
-            if (entry.Field is null && (topLevelDriver is null
-                || PrecedenceRank(entry.Error.Status) > PrecedenceRank(topLevelDriver.Value.Error.Status)))
-            {
-                topLevelDriver = entry;
-            }
-        }
-
-        Dictionary<string, List<OperationError>>? grouped = null;
-        foreach (ValidationEntry entry in entries)
-        {
-            if (entry.Field is null)
-            {
-                continue;
-            }
-
-            grouped ??= [];
-            if (!grouped.TryGetValue(entry.Field, out List<OperationError>? bucket))
-            {
-                bucket = [];
-                grouped[entry.Field] = bucket;
-            }
-
-            bucket.Add(entry.Error);
-        }
-
-        Dictionary<string, IReadOnlyList<OperationError>>? errorsDict = null;
-        if (grouped is not null)
-        {
-            errorsDict = new(grouped.Count);
-            foreach (KeyValuePair<string, List<OperationError>> kvp in grouped)
-            {
-                errorsDict[kvp.Key] = kvp.Value;
-            }
-        }
-
-        var problem = new OperationProblem
-        {
-            Type = topLevelDriver?.Error.Type
-                ?? (errorsDict is null ? status.Type() : "validation"),
-            Title = status.Title(),
-            Detail = topLevelDriver?.Error.Detail
-                ?? (errorsDict is null ? null : "One or more validation errors occurred."),
-            Errors = errorsDict,
-            Extensions = topLevelDriver?.Error.Extensions,
-        };
-
-        return new OperationFailure { Status = status, Problem = problem };
+        ValidationEntry lead = Lead(entries);
+        return entries.Count == 1 || IsAccessFailure(lead.Error.Status)
+            ? FromError(lead)
+            : FromErrors(lead.Error.Status, entries);
     }
 
-    private static int PrecedenceRank(OperationStatus status)
-        => status switch
+    // The entry whose status the failure takes; the first recorded among equals.
+    private static ValidationEntry Lead(IReadOnlyList<ValidationEntry> entries)
+    {
+        ValidationEntry lead = entries[0];
+        for (var i = 1; i < entries.Count; i++)
         {
-            OperationStatus.Unauthorized => 7,
-            OperationStatus.Forbidden => 6,
-            OperationStatus.NotFound => 5,
-            OperationStatus.Conflict => 4,
-            OperationStatus.PreconditionFailed => 3,
-            OperationStatus.BadRequest => 2,
-            OperationStatus.UnprocessableEntity => 1,
-            _ => 0,
+            if (Precedes(entries[i].Error.Status, lead.Error.Status))
+            {
+                lead = entries[i];
+            }
+        }
+
+        return lead;
+    }
+
+    // 401 and 403 win over every other status; otherwise the smaller status wins.
+    private static bool Precedes(OperationStatus candidate, OperationStatus current)
+    {
+        if (IsAccessFailure(candidate) != IsAccessFailure(current))
+        {
+            return IsAccessFailure(candidate);
+        }
+
+        return candidate < current;
+    }
+
+    private static bool IsAccessFailure(OperationStatus status)
+    {
+        return status is OperationStatus.Unauthorized or OperationStatus.Forbidden;
+    }
+
+    private static OperationFailure FromError(ValidationEntry entry)
+    {
+        OperationError error = entry.Error;
+        return new OperationFailure
+        {
+            Status = error.Status,
+            Problem = new OperationProblem
+            {
+                Type       = error.Type,
+                Title      = error.Status.Title(),
+                Detail     = error.Detail,
+                Errors     = entry.Field is null ? null : new Dictionary<string, IReadOnlyList<OperationError>> { [entry.Field] = [error] },
+                Extensions = error.Extensions,
+            },
         };
+    }
+
+    private static OperationFailure FromErrors(OperationStatus status, IReadOnlyList<ValidationEntry> entries)
+    {
+        var errors = entries
+            .GroupBy(entry => entry.Field ?? string.Empty, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, IReadOnlyList<OperationError> (group) => [.. group.Select(entry => entry.Error)], StringComparer.Ordinal);
+
+        return new OperationFailure
+        {
+            Status = status,
+            Problem = new OperationProblem
+            {
+                Type   = "validation",
+                Title  = status.Title(),
+                Detail = "One or more validation errors occurred.",
+                Errors = errors,
+            },
+        };
+    }
 }

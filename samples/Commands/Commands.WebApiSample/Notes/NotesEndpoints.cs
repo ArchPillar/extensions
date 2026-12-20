@@ -54,6 +54,20 @@ internal static class NotesEndpoints
                 : result.ToProblemResult();
         });
 
+        // Validate-only — the checks POST /notes would run, without creating
+        // anything: 204 when the note would be accepted, otherwise its problem.
+        group.MapPost("/validate", async (
+            CreateNoteRequest request,
+            ICommandDispatcher dispatcher,
+            CancellationToken cancellationToken) =>
+        {
+            ArgumentNullException.ThrowIfNull(request);
+
+            var command = new CreateNote(request.Title ?? string.Empty, request.Body ?? string.Empty);
+            OperationResult result = await dispatcher.ValidateAsync(command, cancellationToken);
+            return result.IsSuccess ? Results.NoContent() : result.ToProblemResult();
+        });
+
         group.MapPut("/{id:guid}", async (
             Guid id,
             UpdateNoteRequest request,
@@ -74,6 +88,19 @@ internal static class NotesEndpoints
         {
             OperationResult result = await dispatcher.SendAsync(new ArchiveNote(id), cancellationToken);
             return result.IsSuccess ? Results.NoContent() : result.ToProblemResult();
+        });
+
+        // Nested dispatch — CopyNote's handler dispatches CreateNote, which runs
+        // in a savepoint of CopyNote's transaction.
+        group.MapPost("/{id:guid}/copy", async (
+            Guid id,
+            ICommandDispatcher dispatcher,
+            CancellationToken cancellationToken) =>
+        {
+            OperationResult<Guid> result = await dispatcher.SendAsync(new CopyNote(id), cancellationToken);
+            return result.IsSuccess
+                ? Results.Created($"/notes/{result.Value}", new { id = result.Value })
+                : result.ToProblemResult();
         });
 
         // Batch — atomic. Either all succeed (returning the list of new IDs)
