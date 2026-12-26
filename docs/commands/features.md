@@ -413,11 +413,12 @@ then cached, so host startup stays proportional to commands actually used.
 
 ### Startup validation
 
-Routing is lazy, so a missing or unresolvable handler surfaces on first dispatch
-by default. To surface it at startup instead, call
-`ValidateCommandRegistrations()` on the built provider. It creates a scope and
-resolves every registered handler, throwing `InvalidOperationException` naming the
-first command whose handler cannot be constructed.
+Routing is lazy, so a handler that is missing or cannot be constructed surfaces on
+first dispatch by default. `ValidateCommandRegistrations()` on the built provider
+moves the second case to startup: it creates a scope and resolves every *registered*
+handler, throwing `InvalidOperationException` naming the first command whose handler
+cannot be constructed. It cannot report a command type that was never registered,
+because there is no registration for it to walk.
 
 ```csharp
 WebApplication app = builder.Build();

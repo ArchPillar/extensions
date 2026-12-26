@@ -19,7 +19,7 @@ namespace ArchPillar.Extensions.Commands;
 /// <see cref="HandleBatchAsync"/> is invoked only when validation passed and
 /// can assume the input is acceptable.
 /// </remarks>
-public interface IBatchCommandHandler<in TCommand> : IRequestHandler
+public interface IBatchCommandHandler<in TCommand>
     where TCommand : ICommand
 {
     /// <summary>
@@ -63,7 +63,7 @@ public interface IBatchCommandHandler<in TCommand> : IRequestHandler
 /// <see cref="OperationResult{TValue}"/> wrapping the per-command results in
 /// input order; the dispatcher never partitions or reorders them.
 /// </remarks>
-public interface IBatchCommandHandler<in TCommand, TResult> : IRequestHandler
+public interface IBatchCommandHandler<in TCommand, TResult>
     where TCommand : ICommand<TResult>
 {
     /// <summary>

@@ -16,7 +16,7 @@ namespace ArchPillar.Extensions.Commands;
 /// derive from <see cref="CommandHandlerBase{TCommand}"/>) to add per-command
 /// rules.
 /// </remarks>
-public interface ICommandHandler<in TCommand> : IRequestHandler
+public interface ICommandHandler<in TCommand>
     where TCommand : ICommand
 {
     /// <summary>
@@ -51,7 +51,7 @@ public interface ICommandHandler<in TCommand> : IRequestHandler
 /// </summary>
 /// <typeparam name="TCommand">The command type.</typeparam>
 /// <typeparam name="TResult">The payload type returned on success.</typeparam>
-public interface ICommandHandler<in TCommand, TResult> : IRequestHandler
+public interface ICommandHandler<in TCommand, TResult>
     where TCommand : ICommand<TResult>
 {
     /// <inheritdoc cref="ICommandHandler{TCommand}.ValidateAsync"/>
